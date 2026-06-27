@@ -12,17 +12,11 @@ A simple and low-cost visual-tactile sensor.
 
 ## Demo
 
-<div align="center">
-  <video src="https://github.com/gongzheng2020/LeTouch/raw/master/assets/letouch-example-1.mkv" width="600" controls></video>
-  <p>LeTouch demo</p>
-</div>
+https://github.com/user-attachments/assets/e8691a71-d529-41e4-b772-6f73d8c5128c
 
 Below is a simple force field detection demo:
 
-<div align="center">
-  <video src="https://github.com/gongzheng2020/LeTouch/raw/master/assets/letouch-example-2.mp4" width="600" controls></video>
-  <p>Force field detection demo</p>
-</div>
+https://github.com/user-attachments/assets/4c1b59a6-7140-442a-a034-c6b8a44701f1
 
 ## Hardware Design
 
