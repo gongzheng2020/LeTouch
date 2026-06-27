@@ -8,19 +8,19 @@
   </table>
 </div>
 
-A low-cost visual-tactile sensor.
+A simple and low-cost visual-tactile sensor.
 
 ## Demo
 
 <div align="center">
-  <video src="assets/letouch-example-1.mkv" width="600" controls></video>
+  <video src="https://github.com/gongzheng2020/LeTouch/raw/master/assets/letouch-example-1.mkv" width="600" controls></video>
   <p>LeTouch demo</p>
 </div>
 
 Below is a simple force field detection demo:
 
 <div align="center">
-  <video src="assets/letouch-example-2.mp4" width="600" controls></video>
+  <video src="https://github.com/gongzheng2020/LeTouch/raw/master/assets/letouch-example-2.mp4" width="600" controls></video>
   <p>Force field detection demo</p>
 </div>
 
