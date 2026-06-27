@@ -1,5 +1,13 @@
 # LeTouch
 
+<div align="center">
+  <table>
+    <tr>
+      <td><img src="assets/letouch-1.jpg" width="300" alt="LeTouch 1"/></td>
+    </tr>
+  </table>
+</div>
+
 A low-cost visual-tactile sensor.
 
 ## Demo
@@ -14,17 +22,6 @@ Below is a simple force field detection demo:
 <div align="center">
   <video src="assets/letouch-example-2.mp4" width="600" controls></video>
   <p>Force field detection demo</p>
-</div>
-
-## Product Photos
-
-<div align="center">
-  <table>
-    <tr>
-      <td><img src="assets/letouch-1.jpg" width="300" alt="LeTouch 1"/></td>
-      <td><img src="assets/letouch-2.jpg" width="300" alt="LeTouch 2"/></td>
-    </tr>
-  </table>
 </div>
 
 ## Hardware Design
@@ -78,3 +75,7 @@ Key features:
 - WS2812 LED driver (via SPI)
 - UART serial command control (115200 baud)
 - LED configuration save/load (on-chip Flash)
+
+### Turtial
+
+coming soon
