@@ -68,6 +68,13 @@ Key features:
 - UART serial command control (115200 baud)
 - LED configuration save/load (on-chip Flash)
 
-### Turtial
+### GUI Host Software
 
-coming soon
+A cross-platform web-based GUI is available in [`gui/GUI.html`](gui/GUI.html) for real-time LED control via the Web Serial API.
+<div align="center">
+    <td><img src="assets/GUI.png" width="500" alt="LeTouch 1"/></td>
+</div>
+
+### Tutorial
+
+Coming soon

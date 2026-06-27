@@ -1,0 +1,713 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Visual-Tactile Sensor GUI</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://cdn.fontsource.org/fonts/inter/400.css');
+        body { font-family: 'Inter', sans-serif; }
+        
+        .led-circle {
+            transition: all 0.15s ease;
+            cursor: pointer;
+            filter: drop-shadow(0 0 2px rgba(0,0,0,0.3));
+        }
+        .led-circle:hover {
+            r: 13;
+            filter: drop-shadow(0 0 6px rgba(255,255,255,0.5));
+        }
+        .led-circle.selected {
+            stroke: #fff;
+            stroke-width: 3;
+            filter: drop-shadow(0 0 8px rgba(255,255,255,0.8));
+        }
+        .edge-label {
+            cursor: pointer;
+            transition: all 0.2s;
+            user-select: none;
+        }
+        .edge-label:hover {
+            fill: #60a5fa;
+        }
+        .edge-label.active {
+            fill: #3b82f6;
+            font-weight: bold;
+        }
+        .btn-preset {
+            transition: all 0.2s;
+        }
+        .btn-preset:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+        }
+        .btn-preset:active {
+            transform: translateY(0);
+        }
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            height: 6px;
+            border-radius: 3px;
+            background: #374151;
+            outline: none;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            background: #60a5fa;
+            cursor: pointer;
+            border: 2px solid #1f2937;
+        }
+        input[type="range"]::-moz-range-thumb {
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            background: #60a5fa;
+            cursor: pointer;
+            border: 2px solid #1f2937;
+        }
+        input[type="number"] {
+            -webkit-appearance: none;
+            appearance: none;
+            background-color: #374151;
+            color: #e5e7eb;
+            border: 1px solid #4b5563;
+            border-radius: 6px;
+            padding: 4px 8px;
+            width: 60px;
+            text-align: center;
+            font-family: 'Inter', monospace;
+            font-size: 14px;
+            outline: none;
+            transition: border-color 0.2s;
+        }
+        input[type="number"]:focus {
+            border-color: #60a5fa;
+        }
+        input[type=number]::-webkit-inner-spin-button, 
+        input[type=number]::-webkit-outer-spin-button { 
+            -webkit-appearance: none; 
+            margin: 0; 
+        }
+        input[type=number] {
+            -moz-appearance: textfield;
+        }
+        .toast {
+            position: fixed;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background-color: #10b981;
+            color: white;
+            padding: 10px 20px;
+            border-radius: 8px;
+            opacity: 0;
+            transition: opacity 0.3s;
+            pointer-events: none;
+            z-index: 100;
+        }
+        .toast.show {
+            opacity: 1;
+        }
+        select {
+            -webkit-appearance: none;
+            appearance: none;
+            background-image: url("image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3e%3cpath stroke='%236b7280' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='M6 8l4 4 4-4'/%3e%3c/svg%3e");
+            background-position: right 0.5rem center;
+            background-repeat: no-repeat;
+            background-size: 1.5em 1.5em;
+            padding-right: 2.5rem;
+        }
+    </style>
+</head>
+<body class="bg-gray-900 text-gray-100 min-h-screen relative">
+    <div class="container mx-auto px-4 py-6 max-w-7xl">
+        <header class="mb-6 text-center">
+            <h1 class="text-2xl font-bold mb-1 bg-gradient-to-r from-blue-400 to-purple-500 bg-clip-text text-transparent">
+                Visual-Tactile Sensor Test GUI
+            </h1>
+        </header>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <!-- Left control panel (4/12) -->
+            <div class="lg:col-span-4 space-y-4">
+                <!-- Serial Connection -->
+                <div class="bg-gray-800 rounded-xl p-5 border border-gray-700 shadow-lg">
+                    <h2 class="text-base font-semibold mb-3 flex items-center gap-2 text-blue-400">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+                        Serial Connection
+                    </h2>
+                    <div class="flex gap-3 mb-3">
+                        <button id="connectBtn" class="flex-1 bg-blue-600 hover:bg-blue-500 text-white py-2 px-4 rounded-lg font-medium transition-colors flex items-center justify-center gap-2 text-sm">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"/></svg>
+                            Select Port
+                        </button>
+                        <button id="disconnectBtn" class="bg-red-600/20 hover:bg-red-600/40 text-red-400 py-2 px-4 rounded-lg font-medium transition-colors hidden text-sm">
+                            Disconnect
+                        </button>
+                    </div>
+                    <div id="statusBar" class="flex items-center gap-2 text-xs text-gray-400 bg-gray-900/50 rounded-lg p-2.5">
+                        <span class="w-2 h-2 rounded-full bg-gray-500" id="statusDot"></span>
+                        <span id="statusText">Disconnected (Web Serial)</span>
+                    </div>
+                </div>
+
+                <!-- Color Control -->
+                <div class="bg-gray-800 rounded-xl p-5 border border-gray-700 shadow-lg">
+                    <h2 class="text-base font-semibold mb-3 flex items-center gap-2 text-purple-400">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21a4 4 0 01-4-4V5a2 2 0 012-2h4a2 2 0 012 2v12a4 4 0 01-4 4zm0 0h12a2 2 0 002-2v-4a2 2 0 00-2-2h-2.343M11 7.343l1.657-1.657a2 2 0 012.828 0l2.829 2.829a2 2 0 010 2.828l-8.486 8.485M7 17h.01"/></svg>
+                        Color Settings
+                    </h2>
+                    
+                    <div class="flex items-center gap-4 mb-4">
+                        <input type="color" id="colorPicker" value="#ff0000" class="w-14 h-14 rounded-lg cursor-pointer border-2 border-gray-600 flex-shrink-0">
+                        <div class="flex-1 space-y-2">
+                            <div class="flex items-center gap-2">
+                                <span class="text-red-400 font-mono w-3 text-xs">R</span>
+                                <input type="range" id="rSlider" min="0" max="30" value="30" class="flex-1 h-1.5">
+                                <input type="number" id="rValue" min="0" max="30" value="30" class="text-right w-12 text-xs py-1">
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <span class="text-green-400 font-mono w-3 text-xs">G</span>
+                                <input type="range" id="gSlider" min="0" max="30" value="0" class="flex-1 h-1.5">
+                                <input type="number" id="gValue" min="0" max="30" value="0" class="text-right w-12 text-xs py-1">
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <span class="text-blue-400 font-mono w-3 text-xs">B</span>
+                                <input type="range" id="bSlider" min="0" max="30" value="0" class="flex-1 h-1.5">
+                                <input type="number" id="bValue" min="0" max="30" value="0" class="text-right w-12 text-xs py-1">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-2 mb-2">
+                        <button id="applySingleBtn" class="bg-gray-700 hover:bg-gray-600 py-2 rounded-lg text-xs transition-colors">
+                            Apply to Selected
+                        </button>
+                        <button id="applyAllBtn" class="bg-gray-700 hover:bg-gray-600 py-2 rounded-lg text-xs transition-colors">
+                            Apply to All
+                        </button>
+                    </div>
+                    <!-- Save button -->
+                    <button id="saveConfigBtn" class="w-full bg-indigo-600 hover:bg-indigo-500 text-white py-2 rounded-lg text-xs transition-colors flex items-center justify-center gap-2 font-medium">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4"/></svg>
+                        Save Current Colors
+                    </button>
+                </div>
+
+                <!-- Preset Modes -->
+                <div class="bg-gray-800 rounded-xl p-5 border border-gray-700 shadow-lg">
+                    <h2 class="text-base font-semibold mb-3 flex items-center gap-2 text-green-400">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>
+                        Preset Modes
+                    </h2>
+                    <div class="grid grid-cols-2 gap-2">
+                        <button class="btn-preset bg-gradient-to-br from-gray-700 to-gray-800 hover:from-gray-600 hover:to-gray-700 py-2.5 rounded-lg text-xs font-medium border border-gray-600" data-preset="off">
+                            ⚫ All Off
+                        </button>
+                        <button class="btn-preset bg-gradient-to-br from-red-900/50 to-red-800/50 hover:from-red-800/60 hover:to-red-700/60 py-2.5 rounded-lg text-xs font-medium border border-red-800/50" data-preset="red">
+                            🔴 All Red
+                        </button>
+                        <button class="btn-preset bg-gradient-to-br from-green-900/50 to-green-800/50 hover:from-green-800/60 hover:to-green-700/60 py-2.5 rounded-lg text-xs font-medium border border-green-800/50" data-preset="green">
+                            🟢 All Green
+                        </button>
+                        <button class="btn-preset bg-gradient-to-br from-blue-900/50 to-blue-800/50 hover:from-blue-800/60 hover:to-blue-700/60 py-2.5 rounded-lg text-xs font-medium border border-blue-800/50" data-preset="blue">
+                            🔵 All Blue
+                        </button>
+                        <button class="btn-preset bg-gradient-to-br from-purple-900/50 to-pink-800/50 hover:from-purple-800/60 hover:to-pink-700/60 py-2.5 rounded-lg text-xs font-medium border border-purple-800/50 col-span-2" data-preset="rainbow">
+                            🌈 Rainbow
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Command Preview -->
+                <div class="bg-gray-800 rounded-xl p-5 border border-gray-700 shadow-lg">
+                    <div class="flex items-center justify-between mb-2">
+                        <h2 class="text-base font-semibold flex items-center gap-2 text-yellow-400">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 9l3 3-3 3m5 0h3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                            Command Preview
+                        </h2>
+                        <button id="copyBtn" class="text-[10px] bg-gray-700 hover:bg-gray-600 px-2 py-1 rounded text-gray-300 transition-colors">Copy</button>
+                    </div>
+                    <div id="commandPreview" class="bg-gray-900 rounded-lg p-2.5 text-[10px] font-mono text-green-400 break-all max-h-20 overflow-y-auto cursor-text select-all leading-relaxed">
+                        0,0,0;0,0,0;0,0,0;0,0,0;0,0,0;0,0,0;0,0,0;0,0,0;0,0,0;0,0,0;0,0,0;0,0,0;0,0,0;0,0,0;0,0,0;0,0,0;0,0,0;0,0,0
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right display area (8/12) -->
+            <div class="lg:col-span-8 space-y-6">
+                
+                <!-- Camera Feed -->
+                <div class="bg-gray-800 rounded-xl p-5 border border-gray-700 shadow-lg">
+                    <div class="flex items-center justify-between mb-4 flex-wrap gap-3">
+                        <h2 class="text-base font-semibold flex items-center gap-2 text-cyan-400">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+                            Sensor Camera Feed
+                        </h2>
+                        <div class="flex items-center gap-2">
+                            <button id="cameraToggleBtn" class="bg-blue-600 hover:bg-blue-500 text-white px-3 py-1.5 rounded-lg text-xs font-medium transition-colors flex items-center gap-1.5">
+                                <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+                                Start Camera
+                            </button>
+                            <select id="cameraSelect" class="bg-gray-700 text-white text-xs rounded-lg px-2 py-1.5 border border-gray-600 focus:ring-blue-500 focus:border-blue-500 hidden">
+                                <option value="">Loading devices...</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="relative w-full bg-black rounded-lg overflow-hidden border border-gray-700" style="aspect-ratio: 16/9;">
+                        <video id="cameraVideo" autoplay playsinline class="w-full h-full object-contain hidden"></video>
+                        <div id="noCameraMsg" class="absolute inset-0 flex items-center justify-center text-gray-500 flex-col gap-2">
+                            <svg class="w-10 h-10 mb-1 opacity-30" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+                            <span class="text-sm">Click "Start Camera" to preview</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- LED Visualization -->
+                <div class="bg-gray-800 rounded-xl p-5 border border-gray-700 shadow-lg">
+                    <h2 class="text-base font-semibold mb-4 flex items-center justify-between flex-wrap gap-2 text-cyan-400">
+                        <span class="flex items-center gap-2">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"/></svg>
+                            LED Visualization
+                        </span>
+                        <div class="flex gap-1.5 text-xs flex-wrap">
+                            <button id="selectBottomEdge" class="edge-label px-2.5 py-1 rounded-full bg-gray-700 hover:bg-gray-600 transition-colors">Bottom (0-5)</button>
+                            <button id="selectRightEdge" class="edge-label px-2.5 py-1 rounded-full bg-gray-700 hover:bg-gray-600 transition-colors">Right (6-11)</button>
+                            <button id="selectLeftEdge" class="edge-label px-2.5 py-1 rounded-full bg-gray-700 hover:bg-gray-600 transition-colors">Left (12-17)</button>
+                            <button id="clearSelection" class="px-2.5 py-1 rounded-full bg-gray-700 hover:bg-gray-600 text-gray-400 transition-colors">Clear</button>
+                        </div>
+                    </h2>
+                    
+                    <div class="relative w-full aspect-[16/9] bg-gray-900/50 rounded-xl overflow-hidden">
+                        <svg id="ledSvg" viewBox="0 0 500 300" class="w-full h-full">
+                            <polygon points="80,260 420,260 250,40" fill="none" stroke="#4b5563" stroke-width="2" stroke-dasharray="5,5"/>
+                            <g id="ledGroup"></g>
+                        </svg>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </div>
+
+    <div id="toast" class="toast">Copied to clipboard</div>
+
+    <script>
+        const NUM_LEDS = 18;
+        const MAX_RGB = 30;
+        const UI_SCALE = 255 / MAX_RGB;
+
+        function toUi(val) { return Math.min(255, Math.round(val * UI_SCALE)); }
+        function toActual(val) { return Math.min(MAX_RGB, Math.round(val / UI_SCALE)); }
+        function rgbToHex(r, g, b) { return '#' + [r, g, b].map(x => x.toString(16).padStart(2, '0')).join(''); }
+
+        function calculateLEDPositions() {
+            const positions = [];
+            const vBL = { x: 80, y: 260 }, vBR = { x: 420, y: 260 }, vT = { x: 250, y: 40 };
+            
+            for (let i = 0; i < 6; i++) {
+                const t = (i + 0.5) / 6;
+                positions.push({ x: vBL.x + (vBR.x - vBL.x) * t, y: vBL.y + (vBR.y - vBL.y) * t, index: i });
+            }
+            for (let i = 0; i < 6; i++) {
+                const t = (i + 0.5) / 6;
+                positions.push({ x: vBR.x + (vT.x - vBR.x) * t, y: vBR.y + (vT.y - vBR.y) * t, index: 6 + i });
+            }
+            for (let i = 0; i < 6; i++) {
+                const t = (i + 0.5) / 6;
+                positions.push({ x: vT.x + (vBL.x - vT.x) * t, y: vT.y + (vBL.y - vT.y) * t, index: 12 + i });
+            }
+            return positions;
+        }
+
+        const ledPositions = calculateLEDPositions();
+        let ledColors = Array(NUM_LEDS).fill(null).map(() => ({ r: 0, g: 0, b: 0 }));
+        let selectedLEDs = new Set();
+        let port = null;
+        let writer = null;
+
+        const presets = {
+            off: Array(NUM_LEDS).fill('0,0,0').join(';'),
+            red: Array(NUM_LEDS).fill('30,0,0').join(';'),
+            green: Array(NUM_LEDS).fill('0,30,0').join(';'),
+            blue: Array(NUM_LEDS).fill('0,0,30').join(';'),
+            rainbow: '30,0,0;30,15,0;30,30,0;15,30,0;0,30,0;0,30,15;0,30,30;0,15,30;0,0,30;15,0,30;30,0,30;30,0,15;15,15,15;30,30,30;0,15,0;15,0,0;0,0,15;15,15,0'
+        };
+
+        function initSVG() {
+            const ledGroup = document.getElementById('ledGroup');
+            ledPositions.forEach((pos, idx) => {
+                const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+                circle.setAttribute('cx', pos.x);
+                circle.setAttribute('cy', pos.y);
+                circle.setAttribute('r', 10);
+                circle.setAttribute('fill', '#1f2937');
+                circle.setAttribute('stroke', '#4b5563');
+                circle.setAttribute('stroke-width', '2');
+                circle.setAttribute('class', 'led-circle');
+                circle.setAttribute('data-index', idx);
+                
+                const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+                text.setAttribute('x', pos.x);
+                text.setAttribute('y', pos.y);
+                text.setAttribute('text-anchor', 'middle');
+                text.setAttribute('dominant-baseline', 'central');
+                text.setAttribute('fill', '#9ca3af');
+                text.setAttribute('font-size', '9');
+                text.setAttribute('pointer-events', 'none');
+                text.textContent = idx;
+                
+                ledGroup.appendChild(circle);
+                ledGroup.appendChild(text);
+                circle.addEventListener('click', () => toggleLEDSelection(idx));
+            });
+        }
+
+        function toggleLEDSelection(index) {
+            selectedLEDs.has(index) ? selectedLEDs.delete(index) : selectedLEDs.add(index);
+            updateLEDVisuals();
+            updateColorPickers();
+        }
+
+        function selectEdge(edge) {
+            selectedLEDs.clear();
+            if (edge === 'bottom') for (let i = 0; i < 6; i++) selectedLEDs.add(i);
+            else if (edge === 'right') for (let i = 6; i < 12; i++) selectedLEDs.add(i);
+            else if (edge === 'left') for (let i = 12; i < 18; i++) selectedLEDs.add(i);
+            updateLEDVisuals();
+            updateColorPickers();
+            highlightEdgeButtons(edge);
+        }
+
+        function highlightEdgeButtons(activeEdge) {
+            document.querySelectorAll('.edge-label').forEach(btn => btn.classList.remove('active'));
+            if (activeEdge) {
+                const btnId = `select${activeEdge.charAt(0).toUpperCase() + activeEdge.slice(1)}Edge`;
+                document.getElementById(btnId)?.classList.add('active');
+            }
+        }
+
+        function clearSelection() {
+            selectedLEDs.clear();
+            updateLEDVisuals();
+            highlightEdgeButtons(null);
+        }
+
+        function updateLEDVisuals() {
+            document.querySelectorAll('.led-circle').forEach((circle, idx) => {
+                const c = ledColors[idx];
+                circle.setAttribute('fill', `rgb(${toUi(c.r)}, ${toUi(c.g)}, ${toUi(c.b)})`);
+                circle.classList.toggle('selected', selectedLEDs.has(idx));
+            });
+            updateCommandPreview();
+        }
+
+        function updateColorPickers() {
+            if (selectedLEDs.size === 0) return;
+            const firstIdx = Array.from(selectedLEDs)[0];
+            const c = ledColors[firstIdx];
+            
+            document.getElementById('rSlider').value = c.r;
+            document.getElementById('gSlider').value = c.g;
+            document.getElementById('bSlider').value = c.b;
+            document.getElementById('rValue').value = c.r;
+            document.getElementById('gValue').value = c.g;
+            document.getElementById('bValue').value = c.b;
+            
+            document.getElementById('colorPicker').value = rgbToHex(toUi(c.r), toUi(c.g), toUi(c.b));
+        }
+
+        function applyColorToSelected() {
+            const r = parseInt(document.getElementById('rValue').value) || 0;
+            const g = parseInt(document.getElementById('gValue').value) || 0;
+            const b = parseInt(document.getElementById('bValue').value) || 0;
+            selectedLEDs.forEach(idx => ledColors[idx] = { r, g, b });
+            updateLEDVisuals();
+            sendCommand();
+        }
+
+        function applyColorToAll() {
+            const r = parseInt(document.getElementById('rValue').value) || 0;
+            const g = parseInt(document.getElementById('gValue').value) || 0;
+            const b = parseInt(document.getElementById('bValue').value) || 0;
+            ledColors = Array(NUM_LEDS).fill(null).map(() => ({ r, g, b }));
+            updateLEDVisuals();
+            sendCommand();
+        }
+
+        function applyPreset(name) {
+            const data = presets[name];
+            if (!data) return;
+            data.split(';').forEach((val, idx) => {
+                if (idx < NUM_LEDS) {
+                    const [r, g, b] = val.split(',').map(Number);
+                    ledColors[idx] = { r, g, b };
+                }
+            });
+            updateLEDVisuals();
+            sendCommand();
+        }
+
+        function generateCommand() {
+            return ledColors.map(c => `${c.r},${c.g},${c.b}`).join(';');
+        }
+
+        function updateCommandPreview() {
+            document.getElementById('commandPreview').textContent = generateCommand();
+        }
+
+        function showToast(msg) {
+            const t = document.getElementById('toast');
+            t.textContent = msg;
+            t.classList.add('show');
+            setTimeout(() => t.classList.remove('show'), 2000);
+        }
+
+        async function sendCommand() {
+            if (!writer) return;
+            try {
+                await writer.write(new TextEncoder().encode(generateCommand() + '\n'));
+            } catch (e) {
+                showToast('Send failed: ' + e.message);
+            }
+        }
+
+        // Save configuration function
+        async function saveConfiguration() {
+            if (!writer) {
+                showToast('Connect serial port first');
+                return;
+            }
+            try {
+                await writer.write(new TextEncoder().encode("SAVE\n"));
+                showToast('Save command sent');
+            } catch (e) {
+                showToast('Send failed: ' + e.message);
+            }
+        }
+
+        async function connectSerial() {
+            if (!('serial' in navigator)) { showToast('Web Serial API is not supported'); return; }
+            try {
+                port = await navigator.serial.requestPort();
+                await port.open({ baudRate: 115200 });
+                writer = port.writable.getWriter();
+                document.getElementById('connectBtn').classList.add('hidden');
+                document.getElementById('disconnectBtn').classList.remove('hidden');
+                document.getElementById('disconnectBtn').disabled = false;
+                document.getElementById('statusDot').className = 'w-2 h-2 rounded-full bg-green-500';
+                document.getElementById('statusText').textContent = 'Connected';
+                document.getElementById('statusText').className = 'text-green-400';
+                port.addEventListener('disconnect', disconnectSerial);
+                showToast('Serial connected');
+            } catch (e) {
+                if (e.name !== 'NotFoundError') showToast('Connection failed: ' + e.message);
+            }
+        }
+
+        async function disconnectSerial() {
+            try {
+                if (writer) await writer.releaseLock();
+                if (port) await port.close();
+            } catch (e) {}
+            writer = null; port = null;
+            document.getElementById('connectBtn').classList.remove('hidden');
+            document.getElementById('disconnectBtn').classList.add('hidden');
+            document.getElementById('disconnectBtn').disabled = true;
+            document.getElementById('statusDot').className = 'w-2 h-2 rounded-full bg-gray-500';
+            document.getElementById('statusText').textContent = 'Disconnected (Web Serial)';
+            document.getElementById('statusText').className = 'text-gray-400';
+            showToast('Serial disconnected');
+        }
+
+        function syncFromInputs() {
+            const r = parseInt(document.getElementById('rValue').value) || 0;
+            const g = parseInt(document.getElementById('gValue').value) || 0;
+            const b = parseInt(document.getElementById('bValue').value) || 0;
+            document.getElementById('colorPicker').value = rgbToHex(toUi(r), toUi(g), toUi(b));
+        }
+
+        // Camera logic - fixed duplicate permission dialog issue
+        let cameraStream = null;
+        let isCameraOn = false;
+
+        async function initCamera() {
+            const video = document.getElementById('cameraVideo');
+            const select = document.getElementById('cameraSelect');
+            const noMsg = document.getElementById('noCameraMsg');
+            const toggleBtn = document.getElementById('cameraToggleBtn');
+
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                noMsg.innerHTML = "<span>Camera not supported in this browser</span>";
+                toggleBtn.classList.add('hidden');
+                return;
+            }
+
+            // Bind click event once to avoid repeated permission requests
+            toggleBtn.addEventListener('click', async () => {
+                if (isCameraOn) {
+                    // Stop camera
+                    if (cameraStream) {
+                        cameraStream.getTracks().forEach(track => track.stop());
+                        cameraStream = null;
+                    }
+                    video.srcObject = null;
+                    video.classList.add('hidden');
+                    noMsg.style.display = 'flex';
+                    noMsg.innerHTML = `
+                        <svg class="w-10 h-10 mb-1 opacity-30" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+                        <span class="text-sm">Click "Start Camera" to preview</span>
+                    `;
+                    toggleBtn.innerHTML = `
+                        <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+                        Start Camera
+                    `;
+                    toggleBtn.classList.replace('bg-red-600', 'bg-blue-600');
+                    toggleBtn.classList.replace('hover:bg-red-500', 'hover:bg-blue-500');
+                    select.classList.add('hidden');
+                    isCameraOn = false;
+                } else {
+                    // Start camera
+                    try {
+                        // Request permission (dialog on first request, remembered afterwards)
+                        const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+                        cameraStream = stream;
+                        video.srcObject = stream;
+                        video.classList.remove('hidden');
+                        noMsg.style.display = 'none';
+                        
+                        toggleBtn.innerHTML = `
+                            <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                            Stop Camera
+                        `;
+                        toggleBtn.classList.replace('bg-blue-600', 'bg-red-600');
+                        toggleBtn.classList.replace('hover:bg-blue-500', 'hover:bg-red-500');
+                        isCameraOn = true;
+
+                        // Enumerate camera devices
+                        const devices = await navigator.mediaDevices.enumerateDevices();
+                        const videoDevices = devices.filter(device => device.kind === 'videoinput');
+                        select.innerHTML = '';
+                        
+                        if (videoDevices.length === 0) {
+                            select.innerHTML = '<option value="">No available devices</option>';
+                        } else {
+                            videoDevices.forEach((device, i) => {
+                                const option = document.createElement('option');
+                                option.value = device.deviceId;
+                                option.text = device.label || `Camera ${i + 1}`;
+                                select.appendChild(option);
+                            });
+                            // Select the currently active device
+                            const activeTrack = stream.getVideoTracks()[0];
+                            if (activeTrack) {
+                                const settings = activeTrack.getSettings();
+                                const matchingDevice = videoDevices.find(d => d.deviceId === settings.deviceId);
+                                if (matchingDevice) select.value = matchingDevice.deviceId;
+                                else select.value = videoDevices[0].deviceId;
+                            }
+                        }
+                        select.classList.remove('hidden');
+
+                        // Bind switch event
+                        select.onchange = async (e) => {
+                            const deviceId = e.target.value;
+                            if (!deviceId) return;
+                            
+                            // Stop old stream
+                            if (cameraStream) {
+                                cameraStream.getTracks().forEach(track => track.stop());
+                            }
+                            
+                            // Request new stream (permission already granted, no dialog)
+                            try {
+                                const newStream = await navigator.mediaDevices.getUserMedia({ 
+                                    video: { deviceId: { exact: deviceId } } 
+                                });
+                                cameraStream = newStream;
+                                video.srcObject = newStream;
+                            } catch (err) {
+                                console.error("Failed to switch camera", err);
+                            }
+                        };
+
+                    } catch (err) {
+                        console.error("Camera Error:", err);
+                        noMsg.style.display = 'flex';
+                        noMsg.innerHTML = `
+                            <span class="text-red-400 font-bold">Cannot start camera</span>
+                            <span class="text-xs mt-1">Please allow camera access in your browser</span>
+                        `;
+                        isCameraOn = false;
+                    }
+                }
+            });
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            initSVG();
+            updateLEDVisuals();
+            initCamera();
+
+            document.getElementById('connectBtn').addEventListener('click', connectSerial);
+            document.getElementById('disconnectBtn').addEventListener('click', disconnectSerial);
+            
+            document.getElementById('selectBottomEdge').addEventListener('click', () => selectEdge('bottom'));
+            document.getElementById('selectRightEdge').addEventListener('click', () => selectEdge('right'));
+            document.getElementById('selectLeftEdge').addEventListener('click', () => selectEdge('left'));
+            document.getElementById('clearSelection').addEventListener('click', clearSelection);
+
+            // Bind save button event
+            document.getElementById('saveConfigBtn').addEventListener('click', saveConfiguration);
+
+            ['rSlider', 'gSlider', 'bSlider'].forEach(id => {
+                document.getElementById(id).addEventListener('input', (e) => {
+                    const val = Math.min(MAX_RGB, Math.max(0, parseInt(e.target.value) || 0));
+                    e.target.value = val;
+                    document.getElementById(id.replace('Slider', 'Value')).value = val;
+                    syncFromInputs();
+                });
+            });
+
+            ['rValue', 'gValue', 'bValue'].forEach(id => {
+                document.getElementById(id).addEventListener('input', (e) => {
+                    let val = parseInt(e.target.value);
+                    if (isNaN(val)) val = 0;
+                    val = Math.min(MAX_RGB, Math.max(0, val));
+                    e.target.value = val;
+                    document.getElementById(id.replace('Value', 'Slider')).value = val;
+                    syncFromInputs();
+                });
+            });
+
+            document.getElementById('colorPicker').addEventListener('input', (e) => {
+                const hex = e.target.value;
+                const r = toActual(parseInt(hex.substr(1, 2), 16));
+                const g = toActual(parseInt(hex.substr(3, 2), 16));
+                const b = toActual(parseInt(hex.substr(5, 2), 16));
+                
+                document.getElementById('rSlider').value = r; document.getElementById('rValue').value = r;
+                document.getElementById('gSlider').value = g; document.getElementById('gValue').value = g;
+                document.getElementById('bSlider').value = b; document.getElementById('bValue').value = b;
+            });
+
+            document.getElementById('applySingleBtn').addEventListener('click', applyColorToSelected);
+            document.getElementById('applyAllBtn').addEventListener('click', applyColorToAll);
+            document.getElementById('copyBtn').addEventListener('click', () => {
+                navigator.clipboard.writeText(generateCommand()).then(() => showToast('Command copied to clipboard')).catch(() => showToast('Copy failed'));
+            });
+
+            document.querySelectorAll('.btn-preset').forEach(btn => {
+                btn.addEventListener('click', () => applyPreset(btn.dataset.preset));
+            });
+        });
+    </script>
+</body>
+</html>
+
