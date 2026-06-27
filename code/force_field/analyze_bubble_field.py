@@ -19,7 +19,7 @@ from typing import Iterable
 import numpy as np
 from PIL import Image, ImageDraw
 
-import detect_bubbles as video_io
+import code.force_field.detect_bubbles as video_io
 
 
 DEFAULT_VIDEO = "2026-06-24 21-28-16_metool.mp4"

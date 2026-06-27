@@ -1,0 +1,153 @@
+;#<FEEDBACK># ARM Linker, 5060960: Last Updated: Sun Dec 07 18:18:59 2025
+;VERSION 0.2
+;FILE main.o
+__asm___6_main_c_main____REV16 <= USED 0
+__asm___6_main_c_main____REVSH <= USED 0
+;FILE py32f0xx_hal.o
+HAL_DBGMCU_DisableDBGMCUStopMode <= USED 0
+HAL_DBGMCU_EnableDBGMCUStopMode <= USED 0
+HAL_DeInit <= USED 0
+HAL_GetDEVID <= USED 0
+HAL_GetHalVersion <= USED 0
+HAL_GetREVID <= USED 0
+HAL_GetTickFreq <= USED 0
+HAL_GetTickPrio <= USED 0
+HAL_GetUIDw0 <= USED 0
+HAL_GetUIDw1 <= USED 0
+HAL_GetUIDw2 <= USED 0
+HAL_MspDeInit <= USED 0
+HAL_ResumeTick <= USED 0
+HAL_SetTickFreq <= USED 0
+HAL_SuspendTick <= USED 0
+__asm___14_py32f0xx_hal_c_3da258af____REV16 <= USED 0
+__asm___14_py32f0xx_hal_c_3da258af____REVSH <= USED 0
+;FILE py32f0xx_hal_cortex.o
+HAL_NVIC_ClearPendingIRQ <= USED 0
+HAL_NVIC_DisableIRQ <= USED 0
+HAL_NVIC_EnableIRQ <= USED 0
+HAL_NVIC_GetPendingIRQ <= USED 0
+HAL_NVIC_GetPriority <= USED 0
+HAL_NVIC_SetPendingIRQ <= USED 0
+HAL_NVIC_SystemReset <= USED 0
+HAL_SYSTICK_CLKSourceConfig <= USED 0
+HAL_SYSTICK_Callback <= USED 0
+HAL_SYSTICK_IRQHandler <= USED 0
+__asm___21_py32f0xx_hal_cortex_c_910ac087____REV16 <= USED 0
+__asm___21_py32f0xx_hal_cortex_c_910ac087____REVSH <= USED 0
+;FILE py32f0xx_hal_gpio.o
+HAL_GPIO_DeInit <= USED 0
+HAL_GPIO_EXTI_Callback <= USED 0
+HAL_GPIO_EXTI_IRQHandler <= USED 0
+HAL_GPIO_LockPin <= USED 0
+HAL_GPIO_ReadPin <= USED 0
+HAL_GPIO_TogglePin <= USED 0
+HAL_GPIO_WritePin <= USED 0
+__asm___19_py32f0xx_hal_gpio_c_ea787061____REV16 <= USED 0
+__asm___19_py32f0xx_hal_gpio_c_ea787061____REVSH <= USED 0
+;FILE py32f0xx_hal_msp.o
+__asm___18_py32f0xx_hal_msp_c_d46e2bee____REV16 <= USED 0
+__asm___18_py32f0xx_hal_msp_c_d46e2bee____REVSH <= USED 0
+;FILE py32f0xx_hal_pwr.o
+HAL_PWR_ConfigBIAS <= USED 0
+HAL_PWR_ConfigStopMode <= USED 0
+HAL_PWR_DeInit <= USED 0
+HAL_PWR_DisableBkUpAccess <= USED 0
+HAL_PWR_DisableSEVOnPend <= USED 0
+HAL_PWR_DisableSleepOnExit <= USED 0
+HAL_PWR_EnableBkUpAccess <= USED 0
+HAL_PWR_EnableSEVOnPend <= USED 0
+HAL_PWR_EnableSleepOnExit <= USED 0
+HAL_PWR_EnterSLEEPMode <= USED 0
+HAL_PWR_EnterSTOPMode <= USED 0
+__asm___18_py32f0xx_hal_pwr_c_f2cfe8be____REV16 <= USED 0
+__asm___18_py32f0xx_hal_pwr_c_f2cfe8be____REVSH <= USED 0
+;FILE py32f0xx_hal_rcc.o
+HAL_RCC_CSSCallback <= USED 0
+HAL_RCC_DeInit <= USED 0
+HAL_RCC_EnableCSS <= USED 0
+HAL_RCC_GetClockConfig <= USED 0
+HAL_RCC_GetHCLKFreq <= USED 0
+HAL_RCC_GetOscConfig <= USED 0
+HAL_RCC_GetPCLK1Freq <= USED 0
+HAL_RCC_MCOConfig <= USED 0
+HAL_RCC_NMI_IRQHandler <= USED 0
+__ARM_common_switch8 <= USED 0
+__asm___18_py32f0xx_hal_rcc_c_b7071a4b____REV16 <= USED 0
+__asm___18_py32f0xx_hal_rcc_c_b7071a4b____REVSH <= USED 0
+;FILE py32f0xx_hal_rcc_ex.o
+HAL_RCCEx_EnableLSCO <= USED 0
+HAL_RCCEx_GetPeriphCLKConfig <= USED 0
+HAL_RCCEx_GetPeriphCLKFreq <= USED 0
+HAL_RCCEx_PeriphCLKConfig <= USED 0
+__asm___21_py32f0xx_hal_rcc_ex_c_bed13b44____REV16 <= USED 0
+__asm___21_py32f0xx_hal_rcc_ex_c_bed13b44____REVSH <= USED 0
+;FILE py32f0xx_hal_spi.o
+HAL_SPI_Abort <= USED 0
+HAL_SPI_AbortCpltCallback <= USED 0
+HAL_SPI_Abort_IT <= USED 0
+HAL_SPI_ErrorCallback <= USED 0
+HAL_SPI_GetError <= USED 0
+HAL_SPI_GetState <= USED 0
+HAL_SPI_IRQHandler <= USED 0
+HAL_SPI_Receive <= USED 0
+HAL_SPI_Receive_IT <= USED 0
+HAL_SPI_RxCpltCallback <= USED 0
+HAL_SPI_RxHalfCpltCallback <= USED 0
+HAL_SPI_TransmitReceive <= USED 0
+HAL_SPI_TransmitReceive_IT <= USED 0
+HAL_SPI_Transmit_IT <= USED 0
+HAL_SPI_TxCpltCallback <= USED 0
+HAL_SPI_TxHalfCpltCallback <= USED 0
+HAL_SPI_TxRxCpltCallback <= USED 0
+HAL_SPI_TxRxHalfCpltCallback <= USED 0
+__asm___18_py32f0xx_hal_spi_c_5e7b22bd____REV16 <= USED 0
+__asm___18_py32f0xx_hal_spi_c_5e7b22bd____REVSH <= USED 0
+;FILE py32f0xx_hal_uart.o
+HAL_HalfDuplex_EnableReceiver <= USED 0
+HAL_HalfDuplex_EnableTransmitter <= USED 0
+HAL_HalfDuplex_Init <= USED 0
+HAL_MultiProcessor_EnterMuteMode <= USED 0
+HAL_MultiProcessor_ExitMuteMode <= USED 0
+HAL_MultiProcessor_Init <= USED 0
+HAL_UART_Abort <= USED 0
+HAL_UART_AbortCpltCallback <= USED 0
+HAL_UART_AbortReceive <= USED 0
+HAL_UART_AbortReceiveCpltCallback <= USED 0
+HAL_UART_AbortReceive_IT <= USED 0
+HAL_UART_AbortTransmit <= USED 0
+HAL_UART_AbortTransmitCpltCallback <= USED 0
+HAL_UART_AbortTransmit_IT <= USED 0
+HAL_UART_Abort_IT <= USED 0
+HAL_UART_DeInit <= USED 0
+HAL_UART_ErrorCallback <= USED 0
+HAL_UART_GetError <= USED 0
+HAL_UART_GetState <= USED 0
+HAL_UART_IRQHandler <= USED 0
+HAL_UART_IdleFrameDetectCpltCallback <= USED 0
+HAL_UART_Init <= USED 0
+HAL_UART_MspDeInit <= USED 0
+HAL_UART_MspInit <= USED 0
+HAL_UART_Receive <= USED 0
+HAL_UART_Receive_IT <= USED 0
+HAL_UART_RxCpltCallback <= USED 0
+HAL_UART_RxHalfCpltCallback <= USED 0
+HAL_UART_SendBreak <= USED 0
+HAL_UART_Transmit <= USED 0
+HAL_UART_Transmit_IT <= USED 0
+HAL_UART_TxCpltCallback <= USED 0
+HAL_UART_TxHalfCpltCallback <= USED 0
+__asm___19_py32f0xx_hal_uart_c_d497114f____REV16 <= USED 0
+__asm___19_py32f0xx_hal_uart_c_d497114f____REVSH <= USED 0
+;FILE py32f0xx_it.o
+__asm___13_py32f0xx_it_c_bb8ca80c____REV16 <= USED 0
+__asm___13_py32f0xx_it_c_bb8ca80c____REVSH <= USED 0
+;FILE startup_py32f002xx.o
+;FILE system_py32f0xx.o
+SystemCoreClockUpdate <= USED 0
+__asm___17_system_py32f0xx_c_5d646a67____REV16 <= USED 0
+__asm___17_system_py32f0xx_c_5d646a67____REVSH <= USED 0
+;FILE ws2812_spi.o
+__asm___12_ws2812_spi_c_edda03a9____REV16 <= USED 0
+__asm___12_ws2812_spi_c_edda03a9____REVSH <= USED 0
+ws2812_init <= USED 0
+ws2812_pixel_all <= USED 0
