@@ -8,13 +8,9 @@ A simple and low-cost visual-tactile sensor.
 
 ## Demo
 
-[Simple demo](assets/letouch-example-1.mp4)：
+Simple demo: [Bilibili - LeTouch 演示](https://www.bilibili.com/video/BV1ci7W6mEbc/)
 
-https://github.com/user-attachments/assets/e8691a71-d529-41e4-b772-6f73d8c5128c
-
-Below is a simple [force field detection demo](assets/letouch-example-2.mp4):
-
-https://github.com/user-attachments/assets/4c1b59a6-7140-442a-a034-c6b8a44701f1
+Force field detection demo: [Bilibili - LeTouch 力场检测](https://www.bilibili.com/video/BV1ci7W6mE1g/)
 
 ## Hardware Design
 
