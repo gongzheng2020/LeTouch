@@ -1,14 +1,14 @@
 # LeTouch
 
 <div align="center">
-    <img src="assets/letouch-1.jpg" width="500" alt="LeTouch"/>
+    <img src="assets/letouch-1.jpg" width="400" alt="LeTouch"/>
 </div>
 
 <p align="center">
   🌐 <a href="readme.md">中文</a> | <strong>English</strong>
 </p>
 
-A simple and low-cost visual-tactile sensor.
+A simple and low-cost visual-tactile sensor. The camera captures tactile information by tracking the deformation of an elastomer. The project covers the full development pipeline: mechanical design, circuit design, embedded programming, and host PC software.
 
 ## Demo
 
@@ -23,6 +23,10 @@ https://github.com/user-attachments/assets/4c1b59a6-7140-442a-a034-c6b8a44701f1
 ## Hardware Design
 
 ### Mechanical Structure
+
+<div align="center">
+    <img src="assets/gripper_3d_model.png" width="350" alt="LeTouch Gripper 3D Model"/>
+</div>
 
 The 3D-modeled gripper mechanism is designed with SolidWorks. See [`3d_model/`](3d_model/) for details.
 
@@ -76,7 +80,7 @@ Key features:
 
 A cross-platform web-based GUI is available in [`gui/GUI.html`](gui/GUI.html) for real-time LED control via the Web Serial API.
 <div align="center">
-    <td><img src="assets/GUI.png" width="500" alt="LeTouch 1"/></td>
+    <img src="assets/GUI.png" width="500" alt="GUI"/>
 </div>
 
 ### Tutorial

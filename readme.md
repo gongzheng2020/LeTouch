@@ -1,14 +1,14 @@
 # LeTouch
 
 <div align="center">
-    <img src="assets/letouch-1.jpg" width="500" alt="LeTouch"/>
+    <img src="assets/letouch-1.jpg" width="400" alt="LeTouch"/>
 </div>
 
 <p align="center">
   <strong>中文</strong> | 🌐 <a href="readme.zh.md">English</a>
 </p>
 
-一种简单低成本的视觉触觉传感器。
+一种简单低成本的视觉触觉传感器。摄像头通过捕捉弹性体形变采集触觉信息。完成外壳建模、电路设计、嵌入式编程到上位机软件的全流程开发。
 
 ## 演示
 
@@ -23,6 +23,10 @@ https://github.com/user-attachments/assets/4c1b59a6-7140-442a-a034-c6b8a44701f1
 ## 硬件设计
 
 ### 机械结构
+
+<div align="center">
+    <img src="assets/gripper_3d_model.png" width="350" alt="LeTouch"/>
+</div>
 
 使用 SolidWorks 设计的 3D 打印夹爪结构。详见 [`3d_model/`](3d_model/) 目录。
 
@@ -83,4 +87,3 @@ PCB 设计文件使用 LCEDA 专业版绘制，位于 [`pcb/`](pcb/) 目录。
 ### 教程
 
 敬请期待
-
