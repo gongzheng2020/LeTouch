@@ -1,80 +1,86 @@
 # LeTouch
 
 <div align="center">
-    <td><img src="assets/letouch-1.jpg" width="500" alt="LeTouch 1"/></td>
+    <img src="assets/letouch-1.jpg" width="500" alt="LeTouch"/>
 </div>
 
-A simple and low-cost visual-tactile sensor.
+<p align="center">
+  <strong>中文</strong> | 🌐 <a href="readme.zh.md">English</a>
+</p>
 
-## Demo
+一种简单低成本的视觉触觉传感器。
 
-[Simple demo](assets/letouch-example-1.mp4)：
+## 演示
+
+[简单演示](assets/letouch-example-1.mp4)：
 
 https://github.com/user-attachments/assets/e8691a71-d529-41e4-b772-6f73d8c5128c
 
-Below is a simple [force field detection demo](assets/letouch-example-2.mp4):
+以下是一个简单的[力场检测演示](assets/letouch-example-2.mp4)：
 
 https://github.com/user-attachments/assets/4c1b59a6-7140-442a-a034-c6b8a44701f1
 
-## Hardware Design
+## 硬件设计
 
-### Mechanical Structure
+### 机械结构
 
-The 3D-modeled gripper mechanism is designed with SolidWorks. See [`3d_model/`](3d_model/) for details.
+使用 SolidWorks 设计的 3D 打印夹爪结构。详见 [`3d_model/`](3d_model/) 目录。
 
-### Control Circuit
+### 控制电路
 
-Based on the **PY32F002A** (ARM Cortex-M0+) microcontroller, it drives **WS2812** addressable RGB LEDs via SPI and supports online configuration of lighting modes and colors through a UART serial port.
+主控采用 **PY32F002A**（ARM Cortex-M0+）微控制器，通过 SPI 驱动 **WS2812** 可寻址 RGB LED，并支持通过 UART 串口在线配置灯光模式和颜色。
 
-- **Control Board** — main control circuit integrating MCU and peripheral interfaces
-
-<div align="center">
-  <table>
-    <tr>
-      <td><img src="assets/ctrl-board.png" width="300" alt="Control Board Front"/></td>
-      <td><img src="assets/ctrl-board-2.png" width="300" alt="Control Board Back"/></td>
-    </tr>
-    <tr>
-      <td align="center">Front</td>
-      <td align="center">3D</td>
-    </tr>
-  </table>
-</div>
-
-- **LED Triangle Board** — a triangular array of 18 WS2812 LEDs
+- **控制板** — 集成 MCU 及外设接口的主控电路
 
 <div align="center">
   <table>
     <tr>
-      <td><img src="assets/led-triangle-board.png" width="300" alt="LED Triangle Board Front"/></td>
-      <td><img src="assets/led-triangle-board-2.png" width="300" alt="LED Triangle Board Back"/></td>
+      <td><img src="assets/ctrl-board.png" width="300" alt="控制板正面"/></td>
+      <td><img src="assets/ctrl-board-2.png" width="300" alt="控制板背面"/></td>
     </tr>
     <tr>
-      <td align="center">Front</td>
-      <td align="center">3D</td>
+      <td align="center">正面</td>
+      <td align="center">3D 视图</td>
     </tr>
   </table>
 </div>
 
-PCB design files are created with LCEDA Pro and located in the [`pcb/`](pcb/) directory.
+- **LED 三角板** — 18 颗 WS2812 LED 组成的三角阵列
 
-### Embedded Firmware
-
-The firmware is in [`code/mcu/`](code/mcu/) and developed with Keil 5.
-
-Key features:
-
-- WS2812 LED driver (via SPI)
-- UART serial command control (115200 baud)
-- LED configuration save/load (on-chip Flash)
-
-### GUI Host Software
-
-A cross-platform web-based GUI is available in [`gui/GUI.html`](gui/GUI.html) for real-time LED control via the Web Serial API.
 <div align="center">
-    <td><img src="assets/GUI.png" width="500" alt="LeTouch 1"/></td>
+  <table>
+    <tr>
+      <td><img src="assets/led-triangle-board.png" width="300" alt="LED 三角板正面"/></td>
+      <td><img src="assets/led-triangle-board-2.png" width="300" alt="LED 三角板背面"/></td>
+    </tr>
+    <tr>
+      <td align="center">正面</td>
+      <td align="center">3D 焦距</td>
+    </tr>
+  </table>
 </div>
 
-### Tutorial
+PCB 设计文件使用 LCEDA 专业版绘制，位于 [`pcb/`](pcb/) 目录。
 
-Coming soon
+### 嵌入式固件
+
+固件位于 [`code/mcu/`](code/mcu/) 目录，使用 Keil 5 开发。
+
+主要特性：
+
+- WS2812 LED 驱动（通过 SPI）
+- UART 串口命令控制（115200 波特率）
+- LED 配置保存/加载（片内 Flash）
+
+### GUI 上位机软件
+
+提供基于 Web 的跨平台图形界面 [`gui/GUI.html`](gui/GUI.html)，可通过 Web Serial API 实时控制 LED。
+
+<div align="center">
+    <img src="assets/GUI.png" width="500" alt="GUI 界面"/>
+</div>
+
+### 教程
+
+敬请期待
+
