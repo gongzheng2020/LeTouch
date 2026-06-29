@@ -5,7 +5,7 @@
 </div>
 
 <p align="center">
-  🌐 <a href="readme.zh.md">中文</a> | <strong>English</strong>
+  🌐 <a href="readme.md">中文</a> | <strong>English</strong>
 </p>
 
 A simple and low-cost visual-tactile sensor.
