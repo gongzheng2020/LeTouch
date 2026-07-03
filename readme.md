@@ -59,7 +59,7 @@ https://github.com/user-attachments/assets/4c1b59a6-7140-442a-a034-c6b8a44701f1
     </tr>
     <tr>
       <td align="center">正面</td>
-      <td align="center">3D 焦距</td>
+      <td align="center">3D 视图</td>
     </tr>
   </table>
 </div>
