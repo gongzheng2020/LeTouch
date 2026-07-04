@@ -5,7 +5,7 @@
 </div>
 
 <p align="center">
-  <strong>中文</strong> | <a href="readme.zh.md">English</a>
+  <strong>中文</strong> | <a href="readme.en.md">English</a>
 </p>
 
 一种简单低成本的视觉触觉传感器。摄像头通过捕捉弹性体形变采集触觉信息。完成外壳建模、电路设计、嵌入式编程到上位机软件的全流程开发。
