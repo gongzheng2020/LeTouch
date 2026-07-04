@@ -12,11 +12,11 @@
 
 ## 演示
 
-[简单演示](assets/letouch-example-1.mp4)：
+[简单演示(B站链接)](https://www.bilibili.com/video/BV1ci7W6mEbc/)：
 
 https://github.com/user-attachments/assets/e8691a71-d529-41e4-b772-6f73d8c5128c
 
-以下是一个简单的[力场检测演示](assets/letouch-example-2.mp4)：
+以下是一个简单的[力场检测演示(B站链接)](https://www.bilibili.com/video/BV1ci7W6mE1g/)：
 
 https://github.com/user-attachments/assets/4c1b59a6-7140-442a-a034-c6b8a44701f1
 
