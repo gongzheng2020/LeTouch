@@ -17,14 +17,14 @@ from scipy.optimize import differential_evolution, NonlinearConstraint
 from shapely.geometry import Polygon, LineString
 
 # ===================== User configuration =====================
-L = 30.0
+L = 20.0
 h = 4.0
-CAMERA_FOV = 120.0  # full FOV in the 2-D section, NOT diagonal FOV
+CAMERA_FOV = 65.0  # full FOV in the 2-D section, NOT diagonal FOV
 CAMERA_BODY_LENGTH = 5.14
 CAMERA_BODY_THICKNESS = 8.56
 # Projection: pinhole / equidistant / equisolid / stereographic / orthographic
 LENS_MODEL = 'pinhole'
-TARGET_UTILIZATION = 0.999  # reference sizing only, not a penalty
+TARGET_UTILIZATION = 0.9  # reference sizing only, not a penalty
 IDEAL_IMAGING_DISTANCE = None  # auto; optional measured reference in mm
 CAMERA_MIN_FOCUS_DISTANCE = None  # optional approximate minimum axial distance, mm
 OPTICAL_LAYER_Y = 0.0  # original source; use -h for bottom imaging surface
@@ -38,9 +38,9 @@ CAMERA_MIN_Y = -h
 # from the 2-D optimization. Set them to the actual hardware dimensions.
 SENSOR_WIDTH = 20.0             # mm, transverse dimension of sensing plane
 MIRROR_WIDTH = 21.0             # mm, transverse clear mirror aperture
-IMAGE_WIDTH = 640               # pixels
-IMAGE_HEIGHT = 480              # pixels
-FOV_AXIS = 'horizontal'         # orientation of the original x-y section
+IMAGE_WIDTH = 1280               # pixels
+IMAGE_HEIGHT = 720              # pixels
+FOV_AXIS = 'vertical'         # orientation of the original x-y section
 CAMERA_Z = 0.0                  # mm, transverse camera offset (no yaw/roll)
 MIRROR_Z = 0.0                  # mm, transverse mirror center
 GRID_SPACING = 2.0              # mm, diagnostic surface texture
@@ -542,7 +542,11 @@ def simulate_camera(model, d, sensor_width=SENSOR_WIDTH, mirror_width=MIRROR_WID
 
 
 def save_camera_view(sim, output, show=True):
-    """Save rotated raw image, aperture mask and annotated verification figure."""
+    """Save raw image, aperture mask and annotated verification figure.
+
+    The two camera-view panels are rotated 90 degrees clockwise only for the
+    horizontal FOV axis; the vertical axis keeps its native orientation.
+    """
     import json
     from matplotlib.colors import ListedColormap
     from matplotlib.patches import Patch
@@ -560,27 +564,34 @@ def save_camera_view(sim, output, show=True):
     mask[sim['valid']] = 3
     colors = np.array([[17,21,26],[89,99,111],[211,151,72],[68,170,121]],dtype=np.uint8)
 
-    # Rotate camera-view products 90 degrees clockwise for easier reading.
-    image_rot = np.rot90(sim['image'], -1)
-    mask_rgb_rot = np.rot90(colors[mask], -1)
+    s = sim['stats']
+    # Camera-view panels are re-oriented per FOV axis: 90 deg clockwise for the
+    # horizontal axis, 180 deg for the vertical axis.
+    if s['fov_axis'] == 'horizontal':
+        k, rotation_deg = -1, 90
+    else:
+        k, rotation_deg = 2, 180
+    image_rot = np.rot90(sim['image'], k)
+    mask_rgb_rot = np.rot90(colors[mask], k)
 
     plt.imsave(raw_path, image_rot)
     plt.imsave(mask_path, mask_rgb_rot)
-    s = sim['stats']
-    s.update(saved_image_width=int(image_rot.shape[1]), saved_image_height=int(image_rot.shape[0]), rotation_clockwise_deg=90)
-    rr,cc=np.where(np.rot90(sim['valid'],-1))
+    s.update(saved_image_width=int(image_rot.shape[1]), saved_image_height=int(image_rot.shape[0]), rotation_clockwise_deg=rotation_deg)
+    rr,cc=np.where(np.rot90(sim['valid'],k))
     s['saved_reflected_bbox_pixels']=[int(cc.min()),int(rr.min()),int(cc.max()),int(rr.max())] if cc.size else None
     with open(stats_path,'w',encoding='utf-8') as f:
         json.dump(s,f,indent=2)
 
+    col_label = 'Rotated column (pixel)'
+    row_label = 'Rotated row (pixel)'
     fig, axes = plt.subplots(1,3,figsize=(14,4.3),gridspec_kw={'width_ratios':[1,1,.95]})
     axes[0].imshow(image_rot)
     axes[0].set_title('Camera view (ideal ray tracing)',fontsize=11)
     axes[1].imshow(mask_rgb_rot)
     axes[1].set_title('Ray classification',fontsize=11)
     for ax in axes[:2]:
-        ax.set_xlabel('Rotated column (pixel)')
-        ax.set_ylabel('Rotated row (pixel)')
+        ax.set_xlabel(col_label)
+        ax.set_ylabel(row_label)
     fig.legend(handles=[Patch(color=colors[i]/255,label=label) for i,label in enumerate(
         ['Other / no hit','Mirror / background','Direct surface','Reflected sensing area'])],
         loc='lower center',bbox_to_anchor=(.5,.01),ncol=4,fontsize=8,frameon=False)
@@ -590,9 +601,9 @@ def save_camera_view(sim, output, show=True):
     axes[2].set_xlabel('x (mm)')
     axes[2].set_ylabel('z (mm)')
     axes[2].set_title(f"Surface coverage: {s['physical_surface_coverage']:.1%}",fontsize=11)
-    fig.suptitle(f"{s['image_height']} x {s['image_width']} (rotated) | Section FOV {s['section_fov_deg']:.0f}° ({s['fov_axis']}) | "
+    fig.suptitle(f"{s['saved_image_height']} x {s['saved_image_width']} (rotated {rotation_deg}°) | Section FOV {s['section_fov_deg']:.0f}° ({s['fov_axis']}) | "
                  f"Reflected image area {s['reflected_pixel_utilization']:.1%} | 2-D section {s['original_section_utilization']:.1%}",fontsize=12)
-    fig.tight_layout(rect=[0,.11,1,.92])
+    fig.tight_layout(rect=[0,.16,1,.92])
     fig.savefig(preview_path,dpi=180,bbox_inches='tight')
     if show:
         plt.show()
