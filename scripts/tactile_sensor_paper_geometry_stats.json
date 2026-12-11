@@ -1,0 +1,81 @@
+{
+  "image_width": 1280,
+  "image_height": 720,
+  "render_width": 720,
+  "render_height": 1280,
+  "sensor_width_mm": 20.0,
+  "mirror_width_mm": 21.0,
+  "fov_axis": "vertical",
+  "section_fov_deg": 119.99999999999999,
+  "imaging_plane_y_mm": 0.0,
+  "camera_center_3d": [
+    33.63941855778116,
+    2.6604630667398217,
+    0.0
+  ],
+  "virtual_camera_3d": [
+    33.1174048824919,
+    6.475031929201611,
+    0.0
+  ],
+  "mirror_start_3d": [
+    0.0,
+    0.0,
+    0.0
+  ],
+  "mirror_end_3d": [
+    32.11596611695009,
+    4.394985151049333,
+    0.0
+  ],
+  "mirror_length_mm": 32.41529228779266,
+  "camera_alpha_deg": 124.52197695034202,
+  "mirror_beta_deg": 7.792373572675898,
+  "original_section_utilization": 0.465724400516404,
+  "rendered_section_utilization": 0.465625,
+  "reflected_pixel_utilization": 0.4225629340277778,
+  "mirror_pixel_utilization": 0.45814453125,
+  "direct_surface_pixel_fraction": 0.0,
+  "physical_surface_coverage": 0.9502229166666667,
+  "reflected_pixels": 389434,
+  "degenerate_left_edge": true,
+  "reflected_bbox_pixels": [
+    0,
+    0,
+    719,
+    595
+  ],
+  "paper_objective": 361.23870061338533,
+  "objective_converged": true,
+  "lambda_mm": 33.0260412378591,
+  "mounting_angle_deg": 55.47802304965799,
+  "theta_deg": 18.93722980499016,
+  "thickness_mm": 9.086034534068206,
+  "envelope_width_mm": 40.07870117773495,
+  "d1_mm": 12.004248221395383,
+  "d2_mm": 15.03543889613627,
+  "ideal_distance_mm": 9.622504486493767,
+  "constraint_residuals": [
+    4.355550943108455e-09,
+    0.0,
+    -5.722380347350509e-10,
+    0.22629299953669602,
+    -2.432756218695431e-10,
+    0.0,
+    12.004248211395382,
+    9.086034524068205,
+    0.330517001303882,
+    1.2402793054910146,
+    0.0,
+    1.0
+  ],
+  "saved_image_width": 1280,
+  "saved_image_height": 720,
+  "rotation_clockwise_deg": 90,
+  "saved_reflected_bbox_pixels": [
+    684,
+    0,
+    1279,
+    719
+  ]
+}

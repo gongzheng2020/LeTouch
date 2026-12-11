@@ -1,12 +1,10 @@
-"""2-D mirror-based visual tactile sensor layout optimization.
-
-Run: python tactile_sensor_cad_angle_optimization.py
+"""Paper-inspired rectangular-camera adaptation of Gao et al., IEEE Sensors Journal (2024), Eq. (1a).
+Run: python tactile_sensor_paper_optimization.py
 Dependencies: numpy scipy matplotlib shapely
-All distances in mm; angles in radians internally.
-Mirror starts exactly at (0,0). The coincident left endpoint is treated as a limiting ray when LEFT_IMAGING_INSET=0.
-It retains the simplified layer geometry (no acrylic/refraction).
-Includes 3-D pixel-wise camera ray tracing based on the optimized layout.
-Camera-view dimensions and lens-axis orientation are configurable.
+Distances in mm; angles in radians internally. Optimizes lambda, mounting angle, mirror angle.
+Ideal reference distance is calculated from geometry, not a measured focus distance.
+The imaging plane defaults to y=0, matching the supplied source; set OPTICAL_LAYER_Y=-h for the lower face.
+No refraction, housing, finite lens pupil, or real focus/illumination simulation.
 """
 import argparse
 from functools import lru_cache
@@ -19,41 +17,29 @@ from scipy.optimize import differential_evolution, NonlinearConstraint
 from shapely.geometry import Polygon, LineString
 
 # ===================== User configuration =====================
-L = 20.0
+L = 30.0
 h = 4.0
-CAMERA_FOV = 160.0  # full FOV in the 2-D section, NOT diagonal FOV
-CAMERA_BODY_LENGTH = 10
-CAMERA_BODY_THICKNESS = 10
-CAMERA_CLEARANCE = 0.5
-OPTICAL_CLEARANCE = 0.2  # camera body to mirror-to-contact ray bundle (mm)
-CAMERA_MIN_Y = -h      # camera may extend down to the elastomer bottom (mm)
-
+CAMERA_FOV = 120.0  # full FOV in the 2-D section, NOT diagonal FOV
+CAMERA_BODY_LENGTH = 5.14
+CAMERA_BODY_THICKNESS = 8.56
 # Projection: pinhole / equidistant / equisolid / stereographic / orthographic
-LENS_MODEL = 'equidistant'
-TARGET_UTILIZATION = 0.90
-w_fov = 0.5
-
-# Same geometric assumptions as the preceding program
-LEFT_IMAGING_INSET = 0.0  # mm; positive values exclude the degenerate left edge
-MIRROR_START = np.array([0.0, 0.0])  # fixed physical mirror start
-C_M = 1.0
-C_X = 1.0
-C_Y = 1.0
-MIRROR_MARGIN = 0.5  # right end only; left end fixed at origin
-THETA_MAX = 30.0
-THETA_REF = 30.0
-w_area, w_theta, w_mirror, w_distance = 1.0, 0.3, 0.1, 0.1
-# Size objective: independent height/width (default), or legacy area.
-SIZE_MODE = "height_width"  # "height_width" / "area"
-w_height, w_width = 1.0, 0.2
+LENS_MODEL = 'pinhole'
+TARGET_UTILIZATION = 0.999  # reference sizing only, not a penalty
+IDEAL_IMAGING_DISTANCE = None  # auto; optional measured reference in mm
+CAMERA_MIN_FOCUS_DISTANCE = None  # optional approximate minimum axial distance, mm
+OPTICAL_LAYER_Y = 0.0  # original source; use -h for bottom imaging surface
+LEFT_IMAGING_INSET = 0.0
+MIRROR_START = np.array([0.0, 0.0])
+MIRROR_MARGIN = 0.0  # strict nominal geometry; can increase for manufacturing
+CAMERA_MIN_Y = -h
 
 # ===================== 3-D camera-view configuration =====================
 # z is the out-of-section direction. Dimensions below are NOT inferred
 # from the 2-D optimization. Set them to the actual hardware dimensions.
 SENSOR_WIDTH = 20.0             # mm, transverse dimension of sensing plane
 MIRROR_WIDTH = 21.0             # mm, transverse clear mirror aperture
-IMAGE_WIDTH = 1024               # pixels
-IMAGE_HEIGHT = 768              # pixels
+IMAGE_WIDTH = 640               # pixels
+IMAGE_HEIGHT = 480              # pixels
 FOV_AXIS = 'horizontal'         # orientation of the original x-y section
 CAMERA_Z = 0.0                  # mm, transverse camera offset (no yaw/roll)
 MIRROR_Z = 0.0                  # mm, transverse mirror center
@@ -93,155 +79,162 @@ def camera_rectangle(C, alpha):
     return np.array([C-t*v, C+t*v, b+t*v, b-t*v])
 
 
+def ideal_distance(length, width, phi, lens, target, image_width, image_height, fov_axis):
+    """Geometric reference distance for a centered, parallel target.
+    Uses equal pixel pitch and the specified radial projection. Not a focus measurement.
+    """
+    edge = float(project(phi/2, lens))
+    ratio = image_height/image_width if fov_axis == 'horizontal' else image_width/image_height
+    angles, valid = inverse_projection(np.array([target*edge, target*edge*ratio]), lens)
+    # If the perpendicular axis reaches the model's 90-degree limit, it imposes no tighter distance.
+    angles = np.minimum(angles, np.pi/2-1e-9)
+    if np.any(angles <= 0):
+        raise ValueError('Invalid reference projection angle.')
+    dx, dz = np.array([length, width])/(2*np.tan(angles))
+    return float(max(dx, dz))
+
+
+def separation(a, b):
+    """Signed separating-axis gap between convex polygons; >=0 means no interior overlap."""
+    axes = []
+    for p in (a,b):
+        e = np.roll(p,-1,axis=0)-p
+        lengths = np.linalg.norm(e,axis=1)
+        e = e[lengths>1e-10]/lengths[lengths>1e-10,None]
+        axes.extend(np.column_stack((-e[:,1],e[:,0])))
+    axes = np.asarray(axes)
+    aa,bb = a@axes.T,b@axes.T
+    return float(np.max(np.maximum(bb.min(axis=0)-aa.max(axis=0),aa.min(axis=0)-bb.max(axis=0))))
+
+
 class LayoutModel:
-    def __init__(self, fov=CAMERA_FOV, lens=LENS_MODEL, target=TARGET_UTILIZATION, weight=w_fov, size_mode=SIZE_MODE, left_inset=LEFT_IMAGING_INSET):
-        if not 0 < fov < 180:
-            raise ValueError('Full section FOV must lie in (0, 180) degrees.')
-        if not 0 < target <= 1 or weight < 0:
-            raise ValueError('Target must be in (0, 1]; weight must be nonnegative.')
-        if min(L, h, CAMERA_BODY_LENGTH, CAMERA_BODY_THICKNESS, THETA_REF) <= 0:
-            raise ValueError('Dimensions and reference angle must be positive.')
-        if min(C_M, C_X, C_Y, MIRROR_MARGIN) < 0 or min(CAMERA_CLEARANCE, OPTICAL_CLEARANCE) <= 0:
-            raise ValueError('Mechanical and optical clearances must be positive; other gaps must be nonnegative.')
-        if not 0 <= left_inset < L or size_mode not in ('height_width', 'area'):
-            raise ValueError('Require 0 <= left inset < L and a valid size mode.')
-        if not 0 <= THETA_MAX < 90 or min(w_area,w_height,w_width,w_theta,w_mirror,w_distance) < 0:
-            raise ValueError('Invalid angle limit or objective weight.')
-        self.size_mode = size_mode
-        self.left_inset = left_inset
-        self.P = np.array([[left_inset, 0.], [L, 0.]])
-        self.O = self.P.mean(axis=0)
-        self.elastomer = np.array([[0.,0.],[L,0.],[L,-h],[0.,-h]])
-        self.el_poly = Polygon(self.elastomer)
-        self.phi = np.deg2rad(fov)
-        self.lens, self.target, self.weight = lens, target, weight
-        self.edge = float(project(self.phi/2, lens))
+    def __init__(self, fov=CAMERA_FOV, lens=LENS_MODEL, target=TARGET_UTILIZATION,
+                 left_inset=LEFT_IMAGING_INSET, sensor_width=SENSOR_WIDTH,
+                 image_width=IMAGE_WIDTH, image_height=IMAGE_HEIGHT, fov_axis=FOV_AXIS,
+                 ideal=IDEAL_IMAGING_DISTANCE, min_focus=CAMERA_MIN_FOCUS_DISTANCE,
+                 optical_y=OPTICAL_LAYER_Y):
+        if not 0<fov<180 or not 0<target<=1 or not 0<=left_inset<L:
+            raise ValueError('Invalid FOV, utilization or inset.')
+        if min(L,h,CAMERA_BODY_LENGTH,CAMERA_BODY_THICKNESS,sensor_width,image_width,image_height)<=0:
+            raise ValueError('Dimensions must be positive.')
+        if not -h<=optical_y<=0 or fov_axis not in ('horizontal','vertical'):
+            raise ValueError('Imaging plane must be within the stack; invalid FOV axis.')
+        self.left_inset=left_inset
+        self.P=np.array([[left_inset,optical_y],[L,optical_y]],float)
+        self.O=self.P.mean(axis=0)
+        self.elastomer=np.array([[0.,0.],[L,0.],[L,-h],[0.,-h]])
+        self.el_poly=Polygon(self.elastomer)
+        self.phi=np.deg2rad(fov)
+        self.lens,self.target=lens,target
+        self.edge=float(project(self.phi/2,lens))
+        self.min_focus=min_focus
+        if min_focus is not None and (not np.isfinite(min_focus) or min_focus<=0):
+            raise ValueError('Minimum focus distance must be positive or None.')
+        self.geometric_reference=ideal_distance(L-left_inset,sensor_width,self.phi,lens,target,image_width,image_height,fov_axis)
+        ref=self.geometric_reference if ideal is None else float(ideal)
+        if not np.isfinite(ref) or ref<=0:
+            raise ValueError('Ideal distance must be positive or None.')
+        self.ideal_imaging_distance=max(ref,min_focus or 0.)
 
-    def geometry(self, z):
-        return self._geometry(tuple(float(x) for x in z))
+    def geometry(self,z):
+        return self._geometry(tuple(float(v) for v in z))
 
-    @lru_cache(maxsize=1024)
-    def _geometry(self, z):
-        xv, yv, beta = z
-        Cv = np.array([xv, yv])
-        n = np.array([-np.sin(beta), np.cos(beta)])
-        M0 = MIRROR_START.copy()
-        q = M0 @ n
-        s = Cv @ n - q
-        C = Cv - 2*s*n
-        d = self.O - Cv
-        D = np.linalg.norm(d)
-        if D < 1e-10:
+    @lru_cache(maxsize=2048)
+    def _geometry(self,z):
+        lam, mounting, beta=z
+        # B is the lower rear corner; mounting is positive when front rises to left.
+        alpha=np.pi-mounting
+        u=np.array([np.cos(alpha),np.sin(alpha)])
+        v=np.array([-u[1],u[0]])
+        B=np.array([lam,-h])
+        C=B+CAMERA_BODY_LENGTH*u-CAMERA_BODY_THICKNESS/2*v
+        cam=camera_rectangle(C,alpha)
+        M0=MIRROR_START.copy()
+        n=np.array([-np.sin(beta),np.cos(beta)])
+        tangent=np.array([np.cos(beta),np.sin(beta)])
+        q=M0@n
+        Cv=C-2*(C@n-q)*n
+        s=Cv@n-q
+        uv=u-2*(u@n)*n
+        gamma=np.arctan2(uv[1],uv[0])
+        d=self.O-Cv
+        d1=float(d@uv)
+        d2=float(np.linalg.norm(d-d1*uv))
+        theta=float(np.arccos(np.clip(abs(uv[1]),0,1)))
+        rays=self.P-Cv
+        den=rays@n
+        if s<=1e-9 or np.any(abs(den)<1e-10) or d1<=1e-9:
             return None
-        uv = d / D
-        gamma = np.arctan2(uv[1], uv[0])
-        theta = abs(wrap_angle(gamma + np.pi/2))
-        uc = uv - 2*(uv @ n)*n
-        alpha = np.arctan2(uc[1], uc[0])
+        ts=-s/den
+        if np.any(ts<=0) or np.any(ts>1+1e-8):
+            return None
+        Q=Cv+ts[:,None]*rays
+        coincident=np.linalg.norm(self.P[0]-M0)<1e-9
+        if coincident:
+            Q[0]=M0;ts[0]=1.
+        if ts[1]>=1 or (not coincident and ts[0]>=1):
+            return None
+        a,b=(Q-M0)@tangent
+        if a < -1e-8 or b<=a+1e-9:
+            return None
+        M1=Q[1]+MIRROR_MARGIN*tangent
+        Lm=b+MIRROR_MARGIN
+        delta=wrap_angle(np.arctan2(rays[:,1],rays[:,0])-gamma)
+        if np.max(abs(delta))>=np.pi/2-1e-10:
+            return None
+        image_x=project(delta,self.lens)/self.edge
+        eta=abs(image_x[1]-image_x[0])/2
+        tc=-s/(d@n)
+        Qc=Cv+tc*d
+        bundle=np.array([self.P[0],self.P[1],Q[1]]+([] if coincident else [Q[0]]))
+        # Reflected bundle must not be blocked by the camera. Camera-to-mirror
+        # rays are in the front half-plane; check stack interference on that leg.
+        incident=np.array([C,Q[0],Q[1]])
+        cam_poly=Polygon(cam)
+        optical_region=Polygon(bundle)
+        mirror_line=LineString([M0,M1])
+        span=np.ptp(np.vstack([self.elastomer,cam,M0,M1]),axis=0)
+        # Physical thickness includes the mirror end and camera, not virtual camera.
+        t=float(span[1])
+        return dict(C=C,Cv=Cv,alpha=alpha,mounting=mounting,lam=lam,beta=beta,theta=theta,
+                    n=n,q=q,s=s,Q=Q,Qc=Qc,ts=ts,M0=M0,M1=M1,Lm=Lm,cam=cam,
+                    width=float(span[0]),height=t,t=t,d1=d1,d2=d2,D=float(np.linalg.norm(d)),
+                    half_fov=float(np.max(abs(delta))),delta=delta,image_x=image_x,eta=float(eta),
+                    d_mirror=cam_poly.distance(mirror_line),d_elastomer=cam_poly.distance(self.el_poly),
+                    d_optical=cam_poly.distance(optical_region),camera_min_y=float(cam[:,1].min()),
+                    mirror_side=float(np.min(q-cam@n)),stack_sep=separation(cam,self.elastomer),
+                    optical_sep=separation(cam,bundle),incident_sep=separation(incident,self.elastomer),
+                    focus_depth=float(np.min(rays@uv)),coincident=coincident,uv=uv)
 
-        # End-point rays and required full symmetric FOV.
-        rays = self.P - Cv
-        delta = wrap_angle(np.arctan2(rays[:,1], rays[:,0]) - gamma)
-        half_fov = np.max(np.abs(delta))
-        # Reject backward rays before evaluating the ideal projection.
-        if half_fov >= np.pi/2 - 1e-10:
-            return None
-        # Normalize sensor coordinate to [-1, 1] across the full FOV.
-        image_x = project(delta, self.lens) / self.edge
-        eta = abs(image_x[1] - image_x[0]) / 2
-        # No clipping: coverage is enforced separately by hard constraints.
-        den = rays @ n
-        if np.any(np.abs(den) < 1e-10):
-            return None
-        ts = -s / den
-        # The leftmost limiting ray meets the mirror at the origin when inset=0.
-        if s <= 0 or np.any(ts <= 0) or np.any(ts > 1 + 1e-9):
-            return None
-        if self.left_inset == 0:
-            ts[0] = 1.0
-        elif ts[0] >= 1:
-            return None
-        if ts[1] >= 1:
-            return None
-        Q = Cv + ts[:,None]*rays
-        if self.left_inset == 0:
-            Q[0] = M0
-        tangent = np.array([np.cos(beta), np.sin(beta)])
-        left_s, right_s = (Q-M0) @ tangent
-        if left_s < -1e-8 or right_s <= left_s + 1e-9:
-            return None
-        M1 = Q[1] + MIRROR_MARGIN*tangent
-        Lm = right_s + MIRROR_MARGIN
+    def objective(self,z):
+        d=self.geometry(z)
+        if d is None: return 1e12
+        return d['t']**2+d['d2']**2+(L*(np.cos(d['theta'])*self.ideal_imaging_distance/d['d1']-1))**2
 
-        cam = camera_rectangle(C, alpha)
-        cam_poly = Polygon(cam)
-        d_mirror = cam_poly.distance(LineString([M0,M1]))
-        d_elastomer = cam_poly.distance(self.el_poly)
-        # Mirror-to-contact ray bundle: union of all reflected rays in 2-D.
-        # Check the entire quadrilateral, not only its two boundary rays.
-        region_points = [self.P[0], self.P[1], Q[1]]
-        if self.left_inset > 0:
-            region_points.append(Q[0])
-        optical_region = Polygon(region_points)
-        if not optical_region.is_valid or optical_region.area < 1e-10:
-            return None
-        d_optical = cam_poly.distance(optical_region)
-        camera_min_y = float(cam[:, 1].min())
-        # C-to-mirror rays are in the forward half-plane, while the body
-        # extends backward from C. Thus no additional occlusion can occur
-        # on that leg in this ideal front-face camera model.
-        span = np.ptp(np.vstack([self.elastomer, cam, C, M0, M1]), axis=0)
-        tc = -s / ((self.O-Cv) @ n)
-        Qc = Cv + tc*(self.O-Cv)
-        return dict(C=C, Cv=Cv, alpha=alpha, beta=beta, theta=theta,
-                    q=q, s=s, n=n, Q=Q, Qc=Qc, ts=ts, M0=M0, M1=M1,
-                    Lm=Lm, cam=cam, width=span[0], height=span[1],
-                    area=span[0]*span[1], D=D, half_fov=half_fov,
-                    delta=delta, image_x=image_x, eta=eta,
-                    d_mirror=d_mirror, d_elastomer=d_elastomer,
-                    d_optical=d_optical, camera_min_y=camera_min_y)
-
-    def objective(self, z):
-        d = self.geometry(z)
-        if d is None:
-            return 1e12
-        if self.size_mode == 'height_width':
-            size = w_height*(d['height']/L)**2 + w_width*(d['width']/L)**2
-        else:
-            size = w_area*d['area']/L**2
-        return (size
-                + w_theta*(d['theta']/np.deg2rad(THETA_REF))**2
-                + w_mirror*(d['Lm']/L)**2
-                + w_distance*(d['D']/L)**2
-                + self.weight*(d['eta']-self.target)**2)
-
-    def constraints(self, z):
-        """Nonnegative residuals indicate feasibility; no soft penalties."""
-        d = self.geometry(z)
-        if d is None:
-            return np.full(13, -1e6)
-        t0,t1 = d['ts']
-        eps = 1e-7
-        return np.array([d['s']-C_M, d['C'][0]-L-C_X, d['C'][1]-C_Y,
-                         self.phi/2-d['half_fov'], np.deg2rad(THETA_MAX)-d['theta'],
-                         d['d_mirror']-CAMERA_CLEARANCE,
-                         d['d_elastomer']-CAMERA_CLEARANCE,
-                         d['d_optical']-OPTICAL_CLEARANCE,
-                         d['camera_min_y']-CAMERA_MIN_Y,
-                         t0-eps, t1-eps, (1.-t0 if self.left_inset == 0 else 1.-eps-t0), 1-eps-t1])
+    def constraints(self,z):
+        d=self.geometry(z)
+        if d is None: return np.full(12,-1e6)
+        # Paper constraints expressed for a rectangular housing, with no extra
+        # engineering clearances. Numerical tolerance permits boundary contact.
+        return np.array([d['mirror_side'],d['camera_min_y']+h,
+                         self.phi/2-d['half_fov'],d['stack_sep'],d['optical_sep'],
+                         d['incident_sep'],d['d1']-1e-8,d['t']-1e-8,
+                         d['theta']-1e-8,np.pi/2-d['theta']-1e-8,
+                         min(d['M0'][1],d['M1'][1]),
+                         d['focus_depth']-self.min_focus if self.min_focus is not None else 1.])
 
     def optimize(self):
-        bounds = [(-L, 2*L), (1e-6, 3*L), tuple(np.deg2rad([5.,75.]))]
-        constraint = NonlinearConstraint(self.constraints, 0., np.inf)
-        result = differential_evolution(self.objective, bounds,
-                     constraints=(constraint,), seed=42, popsize=20,
-                     maxiter=1200, tol=1e-8, polish=False)
-        best = self.geometry(result.x)
+        bounds=[(L,3*L+CAMERA_BODY_LENGTH),(0.,np.deg2rad(89.)),(np.deg2rad(.1),np.deg2rad(89.))]
+        # Equality of the bottom corner is imposed by construction. Tiny numerical
+        # tolerance avoids rejecting round-off at exact tangencies.
+        con=NonlinearConstraint(self.constraints,-1e-9,np.inf)
+        result=differential_evolution(self.objective,bounds,constraints=(con,),seed=42,
+                    popsize=20,maxiter=600,tol=1e-9,polish=False)
+        best=self.geometry(result.x)
         if best is None or np.min(self.constraints(result.x)) < -1e-7:
-            raise RuntimeError('No feasible layout found. Adjust bounds or constraints.')
-        if not result.success:
-            print('Warning: search stopped before convergence; best feasible result shown.')
-        return best, result
+            raise RuntimeError('No feasible layout found. Check geometry and focus limit.')
+        if not result.success: print('Warning: best feasible candidate; convergence not established.')
+        return best,result
 
     def plot(self, d, output, show=True):
         fig, ax = plt.subplots(figsize=(10, 6.5))
@@ -249,13 +242,20 @@ class LayoutModel:
         alpha, beta, n = d['alpha'], d['beta'], d['n']
         ax.add_patch(MplPolygon(self.elastomer, facecolor='#c6e1ef', edgecolor='#367b9e', lw=1.5))
         # Light fill identifies the forbidden optical bundle without extra labels.
-        ax.add_patch(MplPolygon([self.P[0], self.P[1], d['Q'][1]] + ([d['Q'][0]] if self.left_inset > 0 else []),
+        ax.add_patch(MplPolygon([self.P[0], self.P[1], d['Q'][1]] + ([d['Q'][0]] if not d['coincident'] else []),
                                 facecolor='#f2b75d', edgecolor='none', alpha=.14, zorder=0))
         ax.text(L/2, -h/2, 'Elastomer', ha='center', va='center', color='#205f80')
         for P, Q in zip(self.P, d['Q']):
             ax.plot(*np.array([Cv, Q]).T, '--', color='#999999', lw=1)
             ax.plot(*np.array([C,Q,P]).T, color='#d97706', lw=1.5)
         ax.plot(*np.array([C,d['Qc'],self.O]).T, color='#b42318', lw=1.6)
+        # Actual optical axis is independent of the ray to the target center.
+        u=np.array([np.cos(alpha),np.sin(alpha)])
+        ax.plot(*np.array([C,C+4*u]).T, '--', color='#367b9e', lw=1.1, label='Optical axis')
+        ax.plot(self.P[:,0],self.P[:,1],color='#367b9e',lw=2.2,zorder=3)
+        ax.legend(loc='upper right',fontsize=8,frameon=False)
+        ax.text(L/2,self.P[0,1]+(.25 if self.P[0,1]>=0 else -.35),
+                f'Imaging plane: y = {self.P[0,1]:g} mm',ha='center',fontsize=8,color='#205f80')
         ax.plot(*np.array([M0,M1]).T, color='#444444', lw=4, solid_capstyle='butt')
         ax.add_patch(MplPolygon(d['cam'], facecolor='#dddddd', edgecolor='#444444', lw=1.5))
         ax.text(*d['cam'].mean(axis=0), f'Camera\n{CAMERA_BODY_LENGTH:g} × {CAMERA_BODY_THICKNESS:g} mm',
@@ -339,7 +339,7 @@ class LayoutModel:
         ax.axhline(CAMERA_MIN_Y, color='#888888', ls='--', lw=.8, zorder=0)
         ax.set_aspect('equal'); ax.set_xlabel('x (mm)'); ax.set_ylabel('y (mm)')
         ax.grid(ls=':',lw=.55,alpha=.4)
-        ax.set_title(f'{self.lens.capitalize()} projection | Image utilization: {d["eta"]:.1%} (target {self.target:.0%})',fontsize=12)
+        ax.set_title(f'Paper objective | {self.lens} | Image utilization: {d["eta"]:.1%}',fontsize=12)
         fig.tight_layout()
         output=Path(output); output.parent.mkdir(parents=True,exist_ok=True)
         for ext in ('.png','.pdf'):
@@ -531,7 +531,7 @@ def simulate_camera(model, d, sensor_width=SENSOR_WIDTH, mirror_width=MIRROR_WID
                  reflected_pixel_utilization=float(valid.mean()), mirror_pixel_utilization=float(mirror_hit.mean()),
                  direct_surface_pixel_fraction=float(direct_hit.mean()), physical_surface_coverage=float(coverage),
                  reflected_pixels=int(valid.sum()),
-                 degenerate_left_edge=bool(model.left_inset == 0))
+                 degenerate_left_edge=bool(d['coincident']))
     if valid.any():
         ys,xs=np.where(valid)
         stats['reflected_bbox_pixels']=[int(xs.min()),int(ys.min()),int(xs.max()),int(ys.max())]
@@ -567,6 +567,9 @@ def save_camera_view(sim, output, show=True):
     plt.imsave(raw_path, image_rot)
     plt.imsave(mask_path, mask_rgb_rot)
     s = sim['stats']
+    s.update(saved_image_width=int(image_rot.shape[1]), saved_image_height=int(image_rot.shape[0]), rotation_clockwise_deg=90)
+    rr,cc=np.where(np.rot90(sim['valid'],-1))
+    s['saved_reflected_bbox_pixels']=[int(cc.min()),int(rr.min()),int(cc.max()),int(rr.max())] if cc.size else None
     with open(stats_path,'w',encoding='utf-8') as f:
         json.dump(s,f,indent=2)
 
@@ -576,11 +579,11 @@ def save_camera_view(sim, output, show=True):
     axes[1].imshow(mask_rgb_rot)
     axes[1].set_title('Ray classification',fontsize=11)
     for ax in axes[:2]:
-        ax.set_xlabel('v (pixel)')
-        ax.set_ylabel('u (pixel)')
-    axes[1].legend(handles=[Patch(color=colors[i]/255,label=label) for i,label in enumerate(
+        ax.set_xlabel('Rotated column (pixel)')
+        ax.set_ylabel('Rotated row (pixel)')
+    fig.legend(handles=[Patch(color=colors[i]/255,label=label) for i,label in enumerate(
         ['Other / no hit','Mirror / background','Direct surface','Reflected sensing area'])],
-        loc='upper center',bbox_to_anchor=(.5,-.13),ncol=2,fontsize=7,frameon=False)
+        loc='lower center',bbox_to_anchor=(.5,.01),ncol=4,fontsize=8,frameon=False)
     axes[2].pcolormesh(sim['gx'],sim['gz'],sim['sensor_visible'].astype(int),
                       cmap=ListedColormap(['#e5e7eb','#44aa79']),vmin=0,vmax=1,shading='nearest')
     axes[2].set_aspect('equal')
@@ -589,7 +592,7 @@ def save_camera_view(sim, output, show=True):
     axes[2].set_title(f"Surface coverage: {s['physical_surface_coverage']:.1%}",fontsize=11)
     fig.suptitle(f"{s['image_height']} x {s['image_width']} (rotated) | Section FOV {s['section_fov_deg']:.0f}° ({s['fov_axis']}) | "
                  f"Reflected image area {s['reflected_pixel_utilization']:.1%} | 2-D section {s['original_section_utilization']:.1%}",fontsize=12)
-    fig.tight_layout(rect=[0,.07,1,.92])
+    fig.tight_layout(rect=[0,.11,1,.92])
     fig.savefig(preview_path,dpi=180,bbox_inches='tight')
     if show:
         plt.show()
@@ -611,10 +614,11 @@ def main():
     parser.add_argument('--fov',type=float,default=CAMERA_FOV)
     parser.add_argument('--lens',choices=['pinhole','equidistant','equisolid','stereographic','orthographic'],default=LENS_MODEL)
     parser.add_argument('--target',type=float,default=TARGET_UTILIZATION)
-    parser.add_argument('--weight',type=float,default=w_fov)
-    parser.add_argument('--size-mode', choices=['height_width','area'], default=SIZE_MODE)
+    parser.add_argument('--ideal-distance',type=float,default=IDEAL_IMAGING_DISTANCE)
+    parser.add_argument('--min-focus',type=float,default=CAMERA_MIN_FOCUS_DISTANCE)
+    parser.add_argument('--optical-y',type=float,default=OPTICAL_LAYER_Y)
     parser.add_argument('--left-inset',type=float,default=LEFT_IMAGING_INSET,help='Exclude this width at the left of the imaging line (mm).')
-    parser.add_argument('--output',default=str(Path(__file__).resolve().parent/'tactile_sensor_cad_angle_geometry'),
+    parser.add_argument('--output',default=str(Path(__file__).resolve().parent/'tactile_sensor_paper_geometry'),
                         help='Output basename (without extension); relative paths resolve against the script folder.')
     parser.add_argument('--no-show',action='store_true')
     parser.add_argument('--sensor-width',type=float,default=SENSOR_WIDTH)
@@ -625,20 +629,25 @@ def main():
     parser.add_argument('--camera-z',type=float,default=CAMERA_Z)
     parser.add_argument('--mirror-z',type=float,default=MIRROR_Z)
     parser.add_argument('--grid-spacing',type=float,default=GRID_SPACING)
-    parser.add_argument('--show-direct',action='store_true',default=SHOW_DIRECT_VIEW)
+    parser.add_argument('--show-direct',dest='show_direct',action='store_true',default=SHOW_DIRECT_VIEW)
+    parser.add_argument('--no-show-direct',dest='show_direct',action='store_false')
     parser.add_argument('--skip-layout-plot',action='store_true')
     args=parser.parse_args()
     out=Path(args.output)
     if not out.is_absolute():
         args.output=str(Path(__file__).resolve().parent/out)
-    model=LayoutModel(args.fov,args.lens,args.target,args.weight,args.size_mode,args.left_inset)
+    model=LayoutModel(args.fov,args.lens,args.target,args.left_inset,args.sensor_width,
+                      args.image_width,args.image_height,args.fov_axis,args.ideal_distance,args.min_focus,args.optical_y)
     d,r=model.optimize()
-    print(f'Converged: {r.success}; objective: {r.fun:.6f}')
+    print(f'Converged: {r.success}; paper objective J: {r.fun:.6f} mm^2; sqrt(J): {np.sqrt(r.fun):.6f} mm')
+    print(f'Geometric reference: {model.geometric_reference:.6f} mm; used dbar1: {model.ideal_imaging_distance:.6f} mm')
+    print(f't={d["t"]:.6f}, d1={d["d1"]:.6f}, d2={d["d2"]:.6f} mm')
+    print(f'Objective terms: {d["t"]**2:.6f}, {d["d2"]**2:.6f}, {(L*(np.cos(d["theta"])*model.ideal_imaging_distance/d["d1"]-1))**2:.6f}')
     print(f'Projection: {args.lens}; FOV: {args.fov:g} deg')
     print(f'Alpha: {np.rad2deg(d["alpha"]):.3f} deg; beta: {np.rad2deg(d["beta"]):.3f} deg')
     print(f'Perspective angle: {np.rad2deg(d["theta"]):.3f} deg')
     print(f'Required symmetric FOV: {np.rad2deg(2*d["half_fov"]):.3f} deg')
-    print(f'Image utilization: {d["eta"]:.3%}; target: {args.target:.1%}')
+    print(f'Image utilization: {d["eta"]:.3%}; reference sizing utilization: {args.target:.1%} (not a hard target)')
     print(f'Normalized image endpoints: {d["image_x"]}')
     print(f'Mirror length: {d["Lm"]:.3f} mm; envelope: {d["width"]:.3f} x {d["height"]:.3f} mm')
     print(f'Camera-mirror clearance: {d["d_mirror"]:.3f} mm; camera-elastomer: {d["d_elastomer"]:.3f} mm')
@@ -650,13 +659,12 @@ def main():
     print(f'Camera rearward axis inclination (from +x): {np.rad2deg(wrap_angle(d["alpha"]+np.pi)):.3f} deg')
     print(f'CAD mounting angle at B (from leftward horizontal): {abs(np.rad2deg(wrap_angle(d["alpha"]-np.pi))):.3f} deg')
     print(f'Virtual camera center: {d["Cv"]}')
-    print(f'Camera-to-optical-region clearance: {d["d_optical"]:.6f} mm (min {OPTICAL_CLEARANCE:g})')
+    print(f'Camera-to-optical-region clearance: {d["d_optical"]:.6f} mm (boundary contact permitted)')
     print(f'Camera lowest y: {d["camera_min_y"]:.6f} mm (min {CAMERA_MIN_Y:g})')
     print(f'Mirror start: {d["M0"]}; left imaging inset: {model.left_inset:g} mm')
-    print(f'Size objective: {args.size_mode}')
     print(f'Minimum constraint residual: {np.min(model.constraints(r.x)):.3e}')
     print('All configured geometric constraints satisfied.')
-    if model.left_inset == 0:
+    if d['coincident']:
         print('WARNING: the left endpoint is a degenerate limiting ray; full edge coverage is not physically guaranteed. Left mirror margin is zero.')
     if not args.skip_layout_plot:
         model.plot(d,args.output,not args.no_show)
@@ -664,6 +672,11 @@ def main():
                           width=args.image_width,height=args.image_height,fov_axis=args.fov_axis,
                           camera_z=args.camera_z,mirror_z=args.mirror_z,grid_spacing=args.grid_spacing,
                           show_direct=args.show_direct)
+    sim['stats'].update(paper_objective=float(r.fun), objective_converged=bool(r.success),
+        lambda_mm=float(d['lam']), mounting_angle_deg=float(np.rad2deg(d['mounting'])),
+        theta_deg=float(np.rad2deg(d['theta'])), thickness_mm=d['t'], envelope_width_mm=d['width'],
+        d1_mm=d['d1'],d2_mm=d['d2'],ideal_distance_mm=model.ideal_imaging_distance,
+        constraint_residuals=model.constraints(r.x).tolist())
     save_camera_view(sim,args.output,show=not args.no_show)
 
 if __name__=='__main__':
