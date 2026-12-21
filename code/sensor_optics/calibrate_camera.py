@@ -17,6 +17,7 @@ else:
     from camera_model import Camera
 
 PATTERN = (9, 6)  # inner corners
+CALIBRATION_DIR = Path(__file__).resolve().parent / 'calibration'
 
 
 def detect(gray):
@@ -222,10 +223,10 @@ def main():
     cap.add_argument('--height', type=int, default=480)
     cal = sub.add_parser('fit', help='标定相机并保存 JSON 和角点分布图')
     for cmd in (cap, cal):
-        cmd.add_argument('--images', type=Path, default=Path('calibration/images'))
+        cmd.add_argument('--images', type=Path, default=CALIBRATION_DIR / 'images')
     cal.add_argument('--square-mm', type=float, required=True, help='单格边长，单位 mm')
     cal.add_argument('--model', choices=['auto', 'pinhole', 'fisheye'], default='auto')
-    cal.add_argument('--output', type=Path, default=Path('calibration/camera.json'))
+    cal.add_argument('--output', type=Path, default=CALIBRATION_DIR / 'camera.json')
     args = parser.parse_args()
     try:
         (capture if args.command == 'capture' else fit)(args)

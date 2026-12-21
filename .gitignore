@@ -1,2 +1,4 @@
 *.pyc
 *.pyd
+
+code/sensor_optics/calibration

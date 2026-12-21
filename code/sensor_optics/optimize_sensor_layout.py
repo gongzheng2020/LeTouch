@@ -1,5 +1,5 @@
 """Paper-inspired rectangular-camera adaptation of Gao et al., IEEE Sensors Journal (2024), Eq. (1a).
-Run: python3 code/sensor_optics/optimize_sensor_layout.py --calibration calibration/camera.json --no-show
+Run: python3 code/sensor_optics/optimize_sensor_layout.py --calibration code/sensor_optics/calibration/camera.json --no-show
 Dependencies: numpy scipy matplotlib shapely opencv-python
 Distances in mm; angles in radians internally. Optimizes lambda, mounting angle, mirror angle.
 Ideal reference distance is calculated from geometry, not a measured focus distance.
