@@ -2,7 +2,6 @@
 Run: python3 code/sensor_optics/optimize_sensor_layout.py --calibration code/sensor_optics/calibration/camera.json --no-show
 Dependencies: numpy scipy matplotlib shapely opencv-python
 Distances in mm; angles in radians internally. Optimizes lambda, mounting angle, mirror angle.
-Ideal reference distance is calculated from geometry, not a measured focus distance.
 The imaging plane defaults to y=0, matching the supplied source; set OPTICAL_LAYER_Y=-h for the lower face.
 No refraction, housing, finite lens pupil, or real focus/illumination simulation.
 """
@@ -40,8 +39,6 @@ CAMERA_MIN_Y = -h
 # from the 2-D optimization. Set them to the actual hardware dimensions.
 SENSOR_WIDTH = 20.0             # mm, transverse dimension of sensing plane
 MIRROR_WIDTH = 21.0             # mm, transverse clear mirror aperture
-IMAGE_WIDTH = 800               # pixels
-IMAGE_HEIGHT = 480              # pixels
 VIEW_AXIS = 'vertical'        # x-y 光路截面对应原始画面的方向：horizontal / vertical
 CAMERA_Z = 0.0                  # mm, transverse camera offset (no yaw/roll)
 MIRROR_Z = 0.0                  # mm, transverse mirror center
@@ -54,24 +51,6 @@ def wrap_angle(a):
     return (a + np.pi) % (2 * np.pi) - np.pi
 
 
-def project(delta, model):
-    """Signed ideal image coordinate divided by focal length.
-
-    All models here are used only for rays in the forward hemisphere.
-    """
-    if model == 'pinhole':
-        return np.tan(delta)
-    if model == 'equidistant':
-        return delta
-    if model == 'equisolid':
-        return 2 * np.sin(delta / 2)
-    if model == 'stereographic':
-        return 2 * np.tan(delta / 2)
-    if model == 'orthographic':
-        return np.sin(delta)
-    raise ValueError(f'Unknown projection: {model}')
-
-
 def camera_rectangle(C, alpha):
     """Optical center C is the midpoint of the front face; no back offset."""
     u = np.array([np.cos(alpha), np.sin(alpha)])
@@ -79,38 +58,6 @@ def camera_rectangle(C, alpha):
     b = C - CAMERA_BODY_LENGTH * u
     t = CAMERA_BODY_THICKNESS / 2
     return np.array([C-t*v, C+t*v, b+t*v, b-t*v])
-
-
-def camera_projection(fov, fov_axis, lens, image_width, image_height):
-    """Convert the specified full FOV to projected half-spans and full angles.
-
-    Square pixels scale linearly in the projected image, including for fisheye lenses.
-    """
-    spans = dict(horizontal=image_width, vertical=image_height,
-                 diagonal=np.hypot(image_width, image_height))
-    if fov_axis not in spans:
-        raise ValueError('FOV axis must be diagonal, horizontal or vertical.')
-    scale = project(np.deg2rad(fov) / 2, lens) / spans[fov_axis]
-    edges = {axis: float(scale * span) for axis, span in spans.items()}
-    angles = {}
-    for axis, edge in edges.items():
-        half, valid = inverse_projection(edge, lens)
-        # Some fisheye specifications put corners outside the forward hemisphere.
-        angles[axis] = float(np.rad2deg(2 * half)) if valid else None
-    return edges, angles
-
-
-def ideal_distance(length, width, section_edge, transverse_edge, lens, target):
-    """Geometric reference distance for a centered, parallel target.
-    Uses equal pixel pitch and the specified radial projection. Not a focus measurement.
-    """
-    angles, _ = inverse_projection(target * np.array([section_edge, transverse_edge]), lens)
-    # If the perpendicular axis reaches the model's 90-degree limit, it imposes no tighter distance.
-    angles = np.minimum(angles, np.pi/2-1e-9)
-    if np.any(angles <= 0):
-        raise ValueError('Invalid reference projection angle.')
-    dx, dz = np.array([length, width])/(2*np.tan(angles))
-    return float(max(dx, dz))
 
 
 def separation(a, b):
@@ -127,16 +74,12 @@ def separation(a, b):
 
 
 class LayoutModel:
-    def __init__(self, fov=CAMERA_FOV, lens=LENS_MODEL, target=TARGET_UTILIZATION,
-                 left_inset=LEFT_IMAGING_INSET, sensor_width=SENSOR_WIDTH,
-                 image_width=IMAGE_WIDTH, image_height=IMAGE_HEIGHT, fov_axis=FOV_AXIS,
-                 ideal=IDEAL_IMAGING_DISTANCE, min_focus=CAMERA_MIN_FOCUS_DISTANCE,
-                 optical_y=OPTICAL_LAYER_Y, view_axis=VIEW_AXIS, camera=None):
+    def __init__(self, camera, left_inset=LEFT_IMAGING_INSET, sensor_width=SENSOR_WIDTH,
+                 optical_y=OPTICAL_LAYER_Y, view_axis=VIEW_AXIS):
         self.camera = camera
-        if camera is not None:
-            image_width, image_height = camera.size
-        if (camera is None and not 0<fov<180) or not 0<target<=1 or not 0<=left_inset<L:
-            raise ValueError('Invalid FOV, utilization or inset.')
+        image_width, image_height = camera.size
+        if not 0<=left_inset<L:
+            raise ValueError('Invalid inset.')
         if min(L,h,CAMERA_BODY_LENGTH,CAMERA_BODY_THICKNESS,sensor_width,image_width,image_height)<=0:
             raise ValueError('Dimensions must be positive.')
         if not -h<=optical_y<=0 or view_axis not in ('horizontal','vertical'):
@@ -147,35 +90,19 @@ class LayoutModel:
         self.elastomer=np.array([[0.,0.],[L,0.],[L,-h],[0.,-h]])
         self.el_poly=Polygon(self.elastomer)
         self.image_width, self.image_height = image_width, image_height
-        self.fov_axis, self.view_axis = fov_axis, view_axis
-        self.lens,self.target=lens,target
+        self.fov_axis, self.view_axis = 'calibrated', view_axis
+        self.lens = camera.model
+        # Reflection reverses signed angles. Pixel rows increase downwards.
+        bounds = camera.limits(view_axis)
+        self.fov_deg = camera.fov()
+        self.delta_limits = bounds if view_axis == 'vertical' else -bounds[::-1]
+        self.phi = np.ptp(bounds)
+        # Reference distance for the full calibrated frame; derived from geometry only.
         other = 'vertical' if view_axis == 'horizontal' else 'horizontal'
-        if camera is None:
-            edges, self.fov_deg = camera_projection(fov, fov_axis, lens, image_width, image_height)
-            if self.fov_deg[view_axis] is None:
-                raise ValueError('Section FOV exceeds the forward hemisphere.')
-            self.phi = np.deg2rad(self.fov_deg[view_axis])
-            self.edge = edges[view_axis]
-            self.delta_limits = np.array([-self.phi/2, self.phi/2])
-            self.geometric_reference = ideal_distance(L-left_inset, sensor_width, self.edge,
-                                                      edges[other], lens, target)
-        else:
-            self.fov_axis, self.lens = 'calibrated', camera.model
-            self.fov_deg = camera.fov()
-            # Reflection reverses signed angles. Pixel rows increase downwards.
-            bounds = camera.limits(view_axis)
-            self.delta_limits = bounds if view_axis == 'vertical' else -bounds[::-1]
-            self.phi = np.ptp(bounds)
-            self.geometric_reference = max(
-                length / (2*np.min(np.abs(np.tan(camera.limits(axis, target)))))
-                for length, axis in ((L-left_inset, view_axis), (sensor_width, other)))
-        self.min_focus=min_focus
-        if min_focus is not None and (not np.isfinite(min_focus) or min_focus<=0):
-            raise ValueError('Minimum focus distance must be positive or None.')
-        ref=self.geometric_reference if ideal is None else float(ideal)
-        if not np.isfinite(ref) or ref<=0:
-            raise ValueError('Ideal distance must be positive or None.')
-        self.ideal_imaging_distance=max(ref,min_focus or 0.)
+        self.geometric_reference = max(
+            length / (2*np.min(np.abs(np.tan(camera.limits(axis)))))
+            for length, axis in ((L-left_inset, view_axis), (sensor_width, other)))
+        self.ideal_imaging_distance = float(self.geometric_reference)
 
     def geometry(self,z):
         return self._geometry(tuple(float(v) for v in z))
@@ -223,14 +150,11 @@ class LayoutModel:
         delta=wrap_angle(np.arctan2(rays[:,1],rays[:,0])-gamma)
         if np.max(abs(delta))>=np.pi/2-1e-10:
             return None
-        if self.camera is None:
-            image_x=project(delta,self.lens)/self.edge
-        else:
-            idx = int(self.view_axis == 'vertical')
-            xy = np.zeros((2, 2))
-            xy[:, idx] = np.tan(delta) * (1 if idx else -1)
-            pixel = self.camera.project(xy)[:, idx]
-            image_x = 2*(pixel+.5)/self.camera.size[idx]-1
+        idx = int(self.view_axis == 'vertical')
+        xy = np.zeros((2, 2))
+        xy[:, idx] = np.tan(delta) * (1 if idx else -1)
+        pixel = self.camera.project(xy)[:, idx]
+        image_x = 2*(pixel+.5)/self.camera.size[idx]-1
         eta=abs(image_x[1]-image_x[0])/2
         tc=-s/(d@n)
         Qc=Cv+tc*d
@@ -252,7 +176,7 @@ class LayoutModel:
                     d_optical=cam_poly.distance(optical_region),camera_min_y=float(cam[:,1].min()),
                     mirror_side=float(np.min(q-cam@n)),stack_sep=separation(cam,self.elastomer),
                     optical_sep=separation(cam,bundle),incident_sep=separation(incident,self.elastomer),
-                    focus_depth=float(np.min(rays@uv)),coincident=coincident,uv=uv)
+                    coincident=coincident)
 
     def objective(self,z):
         d=self.geometry(z)
@@ -261,15 +185,14 @@ class LayoutModel:
 
     def constraints(self,z):
         d=self.geometry(z)
-        if d is None: return np.full(12,-1e6)
+        if d is None: return np.full(11,-1e6)
         # Paper constraints expressed for a rectangular housing, with no extra
         # engineering clearances. Numerical tolerance permits boundary contact.
         return np.array([d['mirror_side'],d['camera_min_y']+h,
-                         min(d['delta'].min()-self.delta_limits[0], self.delta_limits[1]-d['delta'].max()),d['stack_sep'],d['optical_sep'],
-                         d['incident_sep'],d['d1']-1e-8,d['t']-1e-8,
-                         d['theta']-1e-8,np.pi/2-d['theta']-1e-8,
-                         min(d['M0'][1],d['M1'][1]),
-                         d['focus_depth']-self.min_focus if self.min_focus is not None else 1.])
+                        min(d['delta'].min()-self.delta_limits[0], self.delta_limits[1]-d['delta'].max()),d['stack_sep'],d['optical_sep'],
+                        d['incident_sep'],d['d1']-1e-8,d['t']-1e-8,
+                        d['theta']-1e-8,np.pi/2-d['theta']-1e-8,
+                        min(d['M0'][1],d['M1'][1])])
 
     def optimize(self):
         bounds=[(L,3*L+CAMERA_BODY_LENGTH),(0.,np.deg2rad(89.)),(np.deg2rad(.1),np.deg2rad(89.))]
@@ -280,7 +203,7 @@ class LayoutModel:
                     popsize=20,maxiter=600,tol=1e-9,polish=False)
         best=self.geometry(result.x)
         if best is None or np.min(self.constraints(result.x)) < -1e-7:
-            raise RuntimeError('No feasible layout found. Check geometry and focus limit.')
+            raise RuntimeError('No feasible layout found. Check geometry and constraints.')
         if not result.success: print('Warning: best feasible candidate; convergence not established.')
         return best,result
 
@@ -399,25 +322,6 @@ class LayoutModel:
 
 
 
-def inverse_projection(radius, lens):
-    """Inverse of the original ideal radial projection, in the forward hemisphere."""
-    radius = np.asarray(radius, dtype=float)
-    if lens == 'pinhole':
-        angle = np.arctan(radius)
-    elif lens == 'equidistant':
-        angle = radius
-    elif lens == 'equisolid':
-        angle = 2 * np.arcsin(np.clip(radius / 2, 0, 1))
-    elif lens == 'stereographic':
-        angle = 2 * np.arctan(radius / 2)
-    elif lens == 'orthographic':
-        angle = np.arcsin(np.clip(radius, 0, 1))
-    else:
-        raise ValueError(lens)
-    valid = (angle < np.pi / 2) & (radius < project(np.pi/2, lens))
-    return angle, valid
-
-
 def extend_3d(p, z=0.0):
     return np.array([p[0], p[1], z], dtype=float)
 
@@ -448,30 +352,15 @@ def simulate_camera(model, d, sensor_width=SENSOR_WIDTH, mirror_width=MIRROR_WID
     if model.view_axis == 'horizontal':
         right = section_axis
         up = np.cross(right, forward)
-        half_pixels = width / 2
     else:
         up = section_axis
         right = np.cross(forward, up)
-        half_pixels = height / 2
 
-    if model.camera is not None:
-        pixels = np.indices((height, width), dtype=float)[::-1].transpose(1, 2, 0)
-        xy = model.camera.unproject(pixels)
-        rays = forward + xy[..., :1]*right - xy[..., 1:]*up
-        rays /= np.linalg.norm(rays, axis=-1, keepdims=True)
-        lens_valid = np.ones((height, width), dtype=bool)
-    else:
-        # Inverse ideal lens mapping: radial image coordinate -> ray angle.
-        # Preserve the original 2-D FOV along the chosen image axis.
-        u, v = np.meshgrid(np.arange(width) + .5, np.arange(height) + .5)
-        px = (u - width / 2) * model.edge / half_pixels
-        py = (height / 2 - v) * model.edge / half_pixels
-        radius = np.hypot(px, py)
-        angle, lens_valid = inverse_projection(radius, model.lens)
-        scale = np.divide(np.sin(angle), radius, out=np.ones_like(radius), where=radius > 1e-12)
-        rays = (np.cos(angle)[..., None] * forward
-                + (px * scale)[..., None] * right
-                + (py * scale)[..., None] * up)
+    pixels = np.indices((height, width), dtype=float)[::-1].transpose(1, 2, 0)
+    xy = model.camera.unproject(pixels)
+    rays = forward + xy[..., :1]*right - xy[..., 1:]*up
+    rays /= np.linalg.norm(rays, axis=-1, keepdims=True)
+    lens_valid = np.ones((height, width), dtype=bool)
 
     def dot(a, b):
         return np.einsum('...i,i->...', a, b)
@@ -552,21 +441,12 @@ def simulate_camera(model, d, sensor_width=SENSOR_WIDTH, mirror_width=MIRROR_WID
     cr = QS-C
     depth = dot(cr, forward)
     xx, yy = dot(cr, right), dot(cr, up)
-    if model.camera is not None:
-        xy = np.stack((xx, -yy), axis=-1) / np.where(depth > eps, depth, 1)[..., None]
-        # Do not extrapolate a high-order polynomial past its calibrated branch.
-        possible = aperture & (depth > eps) & (np.linalg.norm(xy, axis=-1) <= model.camera.max_radius+eps)
-        pixels = model.camera.project(xy[possible])
-        sensor_visible = np.zeros_like(possible)
-        sensor_visible[possible] = ((pixels >= -.5-eps) & (pixels <= np.array([width, height])-.5+eps)).all(axis=1)
-    else:
-        radial = np.hypot(xx, yy)
-        ang = np.arctan2(radial, depth)
-        rproj = project(np.minimum(ang, np.pi/2-1e-9), model.lens)
-        fac = np.divide(rproj, radial, out=np.zeros_like(radial), where=radial>eps)
-        ux, uy = xx*fac, yy*fac
-        sensor_visible = (aperture & (depth>eps) & (np.abs(ux) <= width/2*model.edge/half_pixels+eps)
-                          & (np.abs(uy) <= height/2*model.edge/half_pixels+eps))
+    xy = np.stack((xx, -yy), axis=-1) / np.where(depth > eps, depth, 1)[..., None]
+    # Do not extrapolate a high-order polynomial past its calibrated branch.
+    possible = aperture & (depth > eps) & (np.linalg.norm(xy, axis=-1) <= model.camera.max_radius+eps)
+    pixels = model.camera.project(xy[possible])
+    sensor_visible = np.zeros_like(possible)
+    sensor_visible[possible] = ((pixels >= -.5-eps) & (pixels <= np.array([width, height])-.5+eps)).all(axis=1)
     # Check direct occlusion along C -> Q for forward-projected surface points.
     tt = divide(y_plane-C[1], cr[..., 1])
     block = C + tt[..., None]*cr
@@ -576,9 +456,7 @@ def simulate_camera(model, d, sensor_width=SENSOR_WIDTH, mirror_width=MIRROR_WID
     sensor_visible &= ~occluded
 
     # Central-section utilization: sample corresponding pixel line.
-    col, row = width//2, height//2
-    if model.camera is not None:
-        col, row = np.clip(np.rint(model.camera.K[:2, 2]).astype(int), 0, [width-1, height-1])
+    col, row = np.clip(np.rint(model.camera.K[:2, 2]).astype(int), 0, [width-1, height-1])
     centerline = valid[row, :] if model.view_axis == 'horizontal' else valid[:, col]
     # Use trapezoidal quadrature on the physical plane grid for coverage.
     weights = np.ones_like(gx); weights[[0,-1],:] *= .5; weights[:,[0,-1]] *= .5
@@ -596,10 +474,9 @@ def simulate_camera(model, d, sensor_width=SENSOR_WIDTH, mirror_width=MIRROR_WID
                  direct_surface_pixel_fraction=float(direct_hit.mean()), physical_surface_coverage=float(coverage),
                  reflected_pixels=int(valid.sum()),
                  degenerate_left_edge=bool(d['coincident']))
-    stats.update(lens_model=model.lens, left_inset_mm=float(x0))
-    if model.camera is not None:
-        stats.update(K=model.camera.K.tolist(), D=model.camera.D.tolist(),
-                     diagonal_other_fov_deg=model.fov_deg['diagonal_other'])
+    stats.update(lens_model=model.lens, left_inset_mm=float(x0),
+                 K=model.camera.K.tolist(), D=model.camera.D.tolist(),
+                 diagonal_other_fov_deg=model.fov_deg['diagonal_other'])
     if valid.any():
         ys,xs=np.where(valid)
         stats['reflected_bbox_pixels']=[int(xs.min()),int(ys.min()),int(xs.max()),int(ys.max())]
@@ -633,9 +510,8 @@ def save_camera_view(sim, output, show=True):
     image_rot = np.rot90(sim['image'], k)
     mask_rgb_rot = np.rot90(colors[mask], k)
 
-    if 'K' in s:
-        plt.imsave(base + '_native.png', sim['image'])
-        print(f'Native orientation: {base}_native.png')
+    plt.imsave(base + '_native.png', sim['image'])
+    print(f'Native orientation: {base}_native.png')
     plt.imsave(raw_path, image_rot)
     plt.imsave(mask_path, mask_rgb_rot)
     s.update(saved_image_width=int(image_rot.shape[1]), saved_image_height=int(image_rot.shape[0]), rotation_clockwise_deg=rotation_deg)
@@ -686,9 +562,6 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--calibration', type=Path, required=True,
                         help='Camera JSON from calibrate_camera.py, required for optimization')
-    parser.add_argument('--target',type=float,default=TARGET_UTILIZATION)
-    parser.add_argument('--ideal-distance',type=float,default=IDEAL_IMAGING_DISTANCE)
-    parser.add_argument('--min-focus',type=float,default=CAMERA_MIN_FOCUS_DISTANCE)
     parser.add_argument('--optical-y',type=float,default=OPTICAL_LAYER_Y)
     parser.add_argument('--left-inset',type=float,default=LEFT_IMAGING_INSET,help='Exclude this width at the left of the imaging line (mm).')
     parser.add_argument('--output',
@@ -717,9 +590,9 @@ def main():
         args.output = args.calibration.resolve().parent / 'optimized'
     elif not Path(args.output).is_absolute():
         args.output = Path(__file__).resolve().parent / args.output
-    model = LayoutModel(camera=camera, target=args.target, left_inset=args.left_inset,
-                        sensor_width=args.sensor_width, ideal=args.ideal_distance,
-                        min_focus=args.min_focus, optical_y=args.optical_y, view_axis=args.view_axis)
+    model = LayoutModel(camera=camera, left_inset=args.left_inset,
+                        sensor_width=args.sensor_width,
+                        optical_y=args.optical_y, view_axis=args.view_axis)
     print(f'Calibrated {camera.model}, {camera.size}, {args.calibration}')
     for axis, angle in model.fov_deg.items():
         value = f'{angle:.3f} deg' if angle is not None else 'outside forward hemisphere'
@@ -732,7 +605,7 @@ def main():
     print(f'Alpha: {np.rad2deg(d["alpha"]):.3f} deg; beta: {np.rad2deg(d["beta"]):.3f} deg')
     print(f'Perspective angle: {np.rad2deg(d["theta"]):.3f} deg')
     print(f'Required symmetric FOV: {np.rad2deg(2*d["half_fov"]):.3f} deg')
-    print(f'Image utilization: {d["eta"]:.3%}; reference sizing utilization: {args.target:.1%} (not a hard target)')
+    print(f'Image utilization: {d["eta"]:.3%}')
     print(f'Normalized image endpoints: {d["image_x"]}')
     print(f'Mirror length: {d["Lm"]:.3f} mm; envelope: {d["width"]:.3f} x {d["height"]:.3f} mm')
     print(f'Camera-mirror clearance: {d["d_mirror"]:.3f} mm; camera-elastomer: {d["d_elastomer"]:.3f} mm')
